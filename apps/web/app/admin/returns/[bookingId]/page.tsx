@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { use, useState } from 'react';
+import { ConditionVideoFile } from '@/components/admin/condition-video-file';
 import { ConditionVideoPanel } from '@/components/admin/condition-video-panel';
 import { PhotoSlots, type Shot } from '@/components/admin/photo-slots';
 import { Panel } from '@/components/admin/ui';
@@ -20,7 +21,7 @@ import type { HandoverView } from '@/lib/pickup';
 const CLOSE_UPS = ['New mark 1', 'New mark 2', 'New mark 3', 'New mark 4'];
 
 /**
- * Return at the desk: the rider's return video on WhatsApp is checked, readings, helmets and papers are counted, and
+ * Return at the desk: the rider's return video is checked, readings, helmets and papers are counted, and
  * the same charge maths as the API (packages/shared returnCharges, slip rule D2) settles the deposit.
  */
 export default function ReturnPage({ params }: { params: Promise<{ bookingId: string }> }) {
@@ -79,7 +80,8 @@ export default function ReturnPage({ params }: { params: Promise<{ bookingId: st
       <div><span className="text-sm text-muted">Return · {b.code} · due {formatDateTime(b.endAt)} · returning {formatTime(now)}</span><h1 className="mt-0.5 text-[34px] font-normal tracking-[-0.4px]">{b.customer.name ?? b.customer.phone} · {shortName(b.model.name)} · {b.vehicle.registrationNo}</h1></div>
       <ConditionVideoPanel bookingId={bookingId} type="RETURN" video={hv.data.video.return} code={b.code} riderWhatsapp={checkin.data?.details?.whatsappPhone ?? b.customer.phone} onChange={() => void hv.refetch()} />
       <Panel title="Compare with pickup">
-        <p className="m-0 text-[15px] text-muted">At pickup: {pickup.odometerKm.toLocaleString('en-IN')} km · {issued} helmet(s) · papers {hadPapers ? pickup.papers.map((p) => PAPER_LABEL[p]).join(', ') : 'none'}{pickup.damageNotes ? ` · marks: ${pickup.damageNotes.replace(/\n/g, '; ')}` : ''}. Compare with the pickup video in the WhatsApp chat.</p>
+        <p className="m-0 text-[15px] text-muted">At pickup: {pickup.odometerKm.toLocaleString('en-IN')} km · {issued} helmet(s) · papers {hadPapers ? pickup.papers.map((p) => PAPER_LABEL[p]).join(', ') : 'none'}{pickup.damageNotes ? ` · marks: ${pickup.damageNotes.replace(/\n/g, '; ')}` : ''}. Compare with the pickup video{hv.data.video.pickup.file ? '' : ' in the WhatsApp chat'}.</p>
+        <ConditionVideoFile bookingId={bookingId} type="PICKUP" video={hv.data.video.pickup} />
         {pickup.photos.length > 0 && (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(150px,100%),1fr))] gap-2 rounded-3xl bg-field p-2.5">
             {pickup.photos.map((p) => (

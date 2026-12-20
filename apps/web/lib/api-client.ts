@@ -46,6 +46,30 @@ async function request<T>(method: string, path: string, body: unknown, opts: Req
   return json.data as T;
 }
 
+/** PUT a large file with upload progress (0 to 1), which fetch cannot report. Refreshes the session once, like request(). */
+export async function uploadWithProgress<T>(path: string, file: Blob, contentType: string, onProgress: (done: number) => void, signal?: AbortSignal, retried = false): Promise<T> {
+  const { status, body } = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', `${API_URL}/api/v1${path}`);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('Content-Type', contentType);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    xhr.onload = () => resolve({ status: xhr.status, body: xhr.responseText });
+    xhr.onerror = () => reject(new ApiError(0, 'NETWORK', 'The upload was interrupted. Check your connection and try again.'));
+    xhr.onabort = () => reject(new ApiError(0, 'ABORTED', 'Upload cancelled.'));
+    signal?.addEventListener('abort', () => xhr.abort(), { once: true });
+    xhr.send(file);
+  });
+  if (status === 401 && !retried) {
+    const refreshed = await fetch(`${API_URL}/api/v1/auth/refresh`, { method: 'POST', credentials: 'include' });
+    if (refreshed.ok) return uploadWithProgress<T>(path, file, contentType, onProgress, signal, true);
+  }
+  let json: { data?: T; error?: { code: string; message: string } } | null = null;
+  try { json = JSON.parse(body); } catch { /* a proxy error page */ }
+  if (status < 200 || status >= 300) throw new ApiError(status, json?.error?.code ?? `HTTP_${status}`, json?.error?.message ?? 'Could not upload the video. Please try again.');
+  return json!.data as T;
+}
+
 export const api = {
   get: <T>(path: string, opts?: RequestOptions) => request<T>('GET', path, undefined, opts),
   post: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>('POST', path, body ?? {}, opts),

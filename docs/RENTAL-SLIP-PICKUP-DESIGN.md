@@ -29,6 +29,14 @@ Built in phase order 0–3. Decided by the owner on 9 December 2026:
 - **Team page** (`/admin/team`, admin only): give an existing account Staff or Admin access by mobile number, switch
   or remove it. Roles are read on every request, so changes apply at once; audit-logged.
 
+- **Condition videos are uploaded and kept 10 days** (client, 20 December 2026; replaces "no video storage" in R2, R3
+  and §7). The rider (booking page) or staff (admin panel) record or choose a video; it is streamed to private storage
+  (`videos/<booking>/…`, at most 200 MB), and staff watch or **download** it before confirming. `videoCleanup` runs
+  hourly and deletes each file 10 days after its upload (`VIDEO_KEEP_DAYS`), whatever the length of the rental: for a
+  longer one, staff download a copy. The confirmation record stays. WhatsApp remains the way round when an upload
+  fails. Uploads are refused when the server would drop below 5 GB free, and the daily file backup skips videos.
+  The photo of the rider with the bike is now the end of the video.
+
 Still on this document's proposals until the client answers (the other D-items), for example:
 
 - **D4 retention**: WhatsApp chats at least 90 days after settlement, slips 3 years (privacy page updated).
@@ -278,6 +286,9 @@ Search results already lead with the rent and keep doing so.
 ---
 
 ## 7. Condition video on WhatsApp
+
+> Since 20 December 2026 the video is uploaded on the website and kept for 10 days (see Build notes). The WhatsApp
+> route below is the fallback.
 
 Decided by the owner (26 November 2026): keep it fast and simple. The **rider** records the video and sends it to
 Valley Ride's WhatsApp; the **desk confirms** it with one click; the rider's screen updates and they continue. We store

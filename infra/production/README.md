@@ -136,9 +136,13 @@ contain development cleartext allowances. App-store submission and physical-devi
 Push to `main`, then on the server: `server deploy /opt/apps/valleyride/infra/production`. Hostinger rebuilds the
 website by itself.
 
+**Proxy changes:** `server deploy` does not reload `api.caddy`. After a release that changes it, run
+`server add-site api.valleyride.in api.caddy` again. Condition-video uploads need the 210 MB limit in it; with the old
+11 MB limit they fail.
+
 **Backups:** the server dumps every database nightly and before every deploy to `/opt/backups/postgres/valleyride/`.
 A backup on the same disk isn't a backup: copy `/opt/backups` off the droplet (DigitalOcean droplet backups, or
-`rclone` to Spaces from cron). Redis holds queued jobs in its `valleyride_redis` volume. Uploaded files are archived daily and before every deploy to `/opt/apps/valleyride/infra/production/backups` (kept 14 days): copy that folder off the droplet too.
+`rclone` to Spaces from cron). Redis holds queued jobs in its `valleyride_redis` volume. Uploaded files (except condition videos, which are deleted after 10 days) are archived daily and before every deploy to `/opt/apps/valleyride/infra/production/backups` (kept 14 days): copy that folder off the droplet too.
 
 **Restore test** (into a scratch database, never over the live one):
 

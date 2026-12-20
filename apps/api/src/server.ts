@@ -12,6 +12,9 @@ async function main() {
   const server = app.listen(env.PORT, () => logger.info(`API listening on :${env.PORT}`));
   if (paymentsMocked) logger.warn('Razorpay keys are placeholders: payments are mocked (POST /api/v1/dev/payments/simulate)');
 
+  // Node cuts a request off after 5 minutes by default; a condition video on a weak mobile network takes longer.
+  server.requestTimeout = 30 * 60_000;
+
   let closing = false;
   const shutdown = async (signal: string) => {
     if (closing) return;

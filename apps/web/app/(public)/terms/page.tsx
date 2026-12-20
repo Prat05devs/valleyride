@@ -45,7 +45,7 @@ export default function TermsPage() {
       </Section>
 
       <Section title="Pickup">
-        <p>Check in online after paying (your details, where you are staying and an emergency contact), then collect the vehicle from the pickup point at the time you booked. Our staff check your original licence and ID, record the odometer reading and fuel level, and note the helmets and vehicle papers handed to you. You record a short video of the vehicle and send it to our WhatsApp; once we have checked it, you sign the rental slip on your phone with your account password. Point out any existing marks before you ride away. Anything not noted at pickup or visible in your video is treated as new at return.</p>
+        <p>Check in online after paying (your details, where you are staying and an emergency contact), then collect the vehicle from the pickup point at the time you booked. Our staff check your original licence and ID, record the odometer reading and fuel level, and note the helmets and vehicle papers handed to you. You record a short video of the vehicle and upload it on your booking page (or send it to our WhatsApp); once we have checked it, you sign the rental slip on your phone with your account password. Point out any existing marks before you ride away. Anything not noted at pickup or visible in your video is treated as new at return.</p>
       </Section>
 
       <Section title="On the ride">
@@ -60,7 +60,7 @@ export default function TermsPage() {
       </Section>
 
       <Section title="Return and late return">
-        <p>Return the vehicle to the point you collected it from by the end time on your booking, and by {slipClock(SLIP_RULES.returnBy)} at the latest. Returning later on the same day costs nothing until {slipClock(SLIP_RULES.lateFeeAfter)}; after {slipClock(SLIP_RULES.lateFeeAfter)} a late-return charge of {formatPaise(SLIP_RULES.lateFeePaise)} applies. If you keep the vehicle into a later day, each extra day is charged at the bike&apos;s day price. All of these include GST. Send a short video of the vehicle to our WhatsApp when you return it. If you need more time, extend the trip in the app before the end time. An extension depends on the bike being free.</p>
+        <p>Return the vehicle to the point you collected it from by the end time on your booking, and by {slipClock(SLIP_RULES.returnBy)} at the latest. Returning later on the same day costs nothing until {slipClock(SLIP_RULES.lateFeeAfter)}; after {slipClock(SLIP_RULES.lateFeeAfter)} a late-return charge of {formatPaise(SLIP_RULES.lateFeePaise)} applies. If you keep the vehicle into a later day, each extra day is charged at the bike&apos;s day price. All of these include GST. Record a short video of the vehicle when you return it and upload it on your booking page (or send it to our WhatsApp). If you need more time, extend the trip in the app before the end time. An extension depends on the bike being free.</p>
       </Section>
 
       <Section title="Deposit, damage, accidents and theft">

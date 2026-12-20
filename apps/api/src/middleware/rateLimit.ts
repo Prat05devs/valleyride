@@ -80,6 +80,18 @@ export const signLimiter = rateLimit({
   handler: limited('Too many wrong passwords. Signing is locked for 15 minutes; ask the desk for help.'),
 });
 
+/** Condition videos are large: 20 uploads per booking per hour is plenty for retries. */
+export const videoUploadLimiter = rateLimit({
+  windowMs: 60 * 60_000,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  store: store('video-upload'),
+  passOnStoreError: true,
+  keyGenerator: (req) => String(req.params.id ?? ''),
+  handler: limited('Too many uploads for this booking. Please send the video on WhatsApp.'),
+});
+
 /** The public slip check behind the QR code: 30 per IP per minute. */
 export const slipVerifyLimiter = rateLimit({
   windowMs: 60_000,

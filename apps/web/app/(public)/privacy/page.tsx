@@ -1,3 +1,4 @@
+import { VIDEO_KEEP_DAYS } from '@valleyride/shared';
 import type { Metadata } from 'next';
 import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
@@ -24,7 +25,7 @@ export default function PrivacyPage() {
         <p><strong>Payments.</strong> Razorpay processes your payments. We receive the order and payment reference, the amount, the method type and the status. We never see or store your full card number, CVV, UPI PIN or net-banking password.</p>
         <p><strong>Check-in.</strong> Your name, father&apos;s name if you give it, WhatsApp number, permanent address, where you are arriving from, where you are staying (Dorm Hub room number or the name of your stay), where you are going, and an emergency contact. We save these so the next check-in is quicker, and they are printed on your rental slip. Only give an emergency contact&apos;s details with their permission.</p>
         <p><strong>Pickup and return.</strong> Odometer and fuel readings, the helmets and vehicle papers handed over, notes and optional close-up photos of damage, and your rental slip. When you sign the slip we record the time, how you signed (your account password, or a drawn signature in the app), the device it was signed on and its IP address. We never see or store your password.</p>
-        <p><strong>Condition videos on WhatsApp.</strong> At pickup and return you send a short video of the vehicle to our WhatsApp number. The video stays in our WhatsApp chat; it is not uploaded to our servers. We record only that it was received and checked, by whom and when. We keep the chat for at least 90 days after your deposit is settled, and longer only while a damage claim or dispute is open.</p>
+        <p><strong>Condition videos.</strong> At pickup and return, you or our staff record a short video of the vehicle, with you beside it at pickup, and upload it on our website. It is stored privately on our servers and only our staff can open it. We delete it automatically {VIDEO_KEEP_DAYS} days after it is uploaded, and keep only a record of when it was uploaded and who checked it. Our staff may download a copy when a rental runs longer than that or a damage claim or dispute is open, and keep that copy only until it is settled. If you send the video to our WhatsApp number instead, it stays in that chat for at least 90 days after your deposit is settled, and longer only while a damage claim or dispute is open.</p>
         <p><strong>Reviews</strong> you choose to leave after a trip.</p>
         <p><strong>Device and technical data.</strong> A push-notification token and your phone&apos;s platform (iOS or Android), so we can send trip updates. We also collect the IP address of requests that change bookings, documents or payments, which we keep for security and audit, and basic diagnostic logs if the app or website errors.</p>
         <p><strong>Valley Ride Capital</strong> (investors only). Your PAN, stored masked, a reference to your bank account, your investment amounts and terms, and signed agreements.</p>
@@ -49,7 +50,7 @@ export default function PrivacyPage() {
           <><strong>Razorpay</strong>, to process payments and refunds, under <a href="https://razorpay.com/privacy/" rel="noopener noreferrer">Razorpay&apos;s privacy policy</a>.</>,
           <><strong>Apple and Google</strong>, through Expo&apos;s push service, to deliver notifications to your phone.</>,
           <><strong>Hosting providers.</strong> Our servers run with DigitalOcean in Bengaluru, India, and the website is hosted by Hostinger. They store or carry data for us and may not use it for anything else.</>,
-          <><strong>WhatsApp (Meta)</strong>, which carries the condition videos and messages you choose to send to our WhatsApp number, under <a href="https://www.whatsapp.com/legal/privacy-policy" rel="noopener noreferrer">WhatsApp&apos;s privacy policy</a>.</>,
+          <><strong>WhatsApp (Meta)</strong>, which carries the messages, and any condition videos, you choose to send to our WhatsApp number, under <a href="https://www.whatsapp.com/legal/privacy-policy" rel="noopener noreferrer">WhatsApp&apos;s privacy policy</a>.</>,
           <><strong>Our staff</strong> at the pickup desks and in operations, who see what they need to verify documents and hand over vehicles.</>,
           <><strong>Authorities and insurers</strong>, when the law requires it: for example the police or the transport department for a traffic violation, an accident or a stolen vehicle, or an insurer handling a claim.</>,
         ]} />

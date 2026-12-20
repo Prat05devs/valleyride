@@ -4,7 +4,13 @@ api.valleyride.in {
 	log
 	encode zstd gzip
 	# Photos and documents are uploaded through the API (10 MB cap); other bodies are capped at 1 MB by the API itself.
-	request_body {
+	# Condition videos (pickup and return) may be up to 200 MB; the API streams them to disk.
+	@video path /api/v1/bookings/*/condition-video/*
+	@other not path /api/v1/bookings/*/condition-video/*
+	request_body @video {
+		max_size 210MB
+	}
+	request_body @other {
 		max_size 11MB
 	}
 	header {

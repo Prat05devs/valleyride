@@ -219,7 +219,7 @@ export const adminService = {
     const AUDIT_TEXT: Record<string, string> = {
       'handover.pickup': 'Pickup recorded at the desk', 'handover.return': 'Return inspected', 'booking.cancelled': 'Booking cancelled', 'payment.captured': 'Payment captured', 'payment.refund': 'Refund sent', 'payment.refund_failed': 'Refund failed, retry it in Razorpay', 'booking.extend': 'Trip extended',
       'kyc.verified': 'Document verified', 'kyc.rejected': 'Document rejected',
-      'checkin.staff': 'Check-in filled in at the desk', 'video.confirm': 'Condition video received and checked', 'video.resend': 'Asked the rider to send the video again',
+      'checkin.staff': 'Check-in filled in at the desk', 'video.upload': 'Condition video uploaded', 'video.confirm': 'Condition video received and checked', 'video.resend': 'Asked the rider to send the video again',
       'video.staff_recorded': 'Condition video recorded by staff', 'handover.desk_sign': 'Rider signed on the desk device',
     };
     const activity = [

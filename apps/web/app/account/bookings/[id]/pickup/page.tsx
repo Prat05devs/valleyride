@@ -1,10 +1,11 @@
 'use client';
 
-import { PAPER_LABEL, type BookingDTO } from '@valleyride/shared';
+import { PAPER_LABEL, VIDEO_KEEP_DAYS, type BookingDTO } from '@valleyride/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { use, useState } from 'react';
 import { Icon } from '@/components/brand/icon';
+import { ConditionVideoUpload } from '@/components/condition-video-upload';
 import { RentalTerms } from '@/components/legal/rental-terms';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,8 +16,8 @@ import { useCatalog } from '@/lib/use-catalog';
 import { cn } from '@/lib/utils';
 
 /**
- * Pickup at the Dorm Hub desk, on the rider's phone: (1) send a walk-around video and a photo with the bike on
- * WhatsApp; the desk confirms it and this page updates by itself; (2) read the slip and sign with the account
+ * Pickup at the Dorm Hub desk, on the rider's phone: (1) record and upload a walk-around video (or send it on
+ * WhatsApp); the desk confirms it and this page updates by itself; (2) read the slip and sign with the account
  * password. Design §7 and §8.3.
  */
 export default function PickupPage({ params }: { params: Promise<{ id: string }> }) {
@@ -40,6 +41,7 @@ export default function PickupPage({ params }: { params: Promise<{ id: string }>
   const bike = m?.name ?? 'Bike';
   const p = h.pickup;
   const video = h.video.pickup;
+  const uploaded = video.status === 'WAITING' && !!video.file?.available;
   const signed = h.readiness.signature === 'SIGNED' || b.status !== 'CONFIRMED';
 
   async function sign() {
@@ -80,12 +82,12 @@ export default function PickupPage({ params }: { params: Promise<{ id: string }>
               <p role="status" className="m-0 flex items-center gap-2.5 text-lg"><Icon name="check" />Condition video received by our team{video.confirmedBy ? ` (checked by ${video.confirmedBy})` : ''}.</p>
             ) : (
               <>
-                <p className="m-0 text-[17px] leading-[1.5]">Record a 30–60 second video walking around the bike, <strong className="font-medium">starting at the number plate</strong>, and take a photo of yourself with the bike. Send both to us on WhatsApp.</p>
+                <p className="m-0 text-[17px] leading-[1.5]">Record a 30–60 second video walking around the bike, <strong className="font-medium">starting at the number plate</strong>. Show all four sides, then yourself with the bike.</p>
                 {video.status === 'RESEND' && <p role="alert" className="m-0 rounded-[20px] bg-orange-tint px-4 py-3 text-orange-ink">Please send it again: {video.note}.</p>}
-                <a href={conditionVideoLink({ code: b.code, moment: 'Pickup', bike, registrationNo: h.registrationNo })} target="_blank" rel="noreferrer"
-                  className="inline-flex h-14 items-center justify-center gap-2 self-start rounded-full bg-ink px-7 text-lg text-surface"><Icon name="chat" />{video.status === 'RESEND' ? 'Open WhatsApp again' : 'Send video on WhatsApp'}</a>
-                <Pulse>Waiting for our team to check your video</Pulse>
-                <p className="m-0 text-sm text-muted">We keep the video and photo in our WhatsApp chat for at least 90 days after your deposit is settled, to compare with the bike at return.</p>
+                {uploaded && <p role="status" className="m-0 flex items-center gap-2.5 text-lg"><Icon name="check" />Video uploaded.</p>}
+                <ConditionVideoUpload bookingId={id} type="PICKUP" again={uploaded} onDone={() => void hv.refetch()} />
+                {uploaded && <Pulse>Waiting for our team to check your video</Pulse>}
+                <p className="m-0 text-sm text-muted">Upload not working? <a className="underline" href={conditionVideoLink({ code: b.code, moment: 'Pickup', bike, registrationNo: h.registrationNo })} target="_blank" rel="noreferrer">Send it on WhatsApp</a> instead. We delete uploaded videos after {VIDEO_KEEP_DAYS} days.</p>
               </>
             )}
           </Step>

@@ -4,6 +4,7 @@ import { quote, splitInclusiveGst } from '@valleyride/shared';
 import { app, ids, loginAs, loginWith, newKey, request, signWebhook, TEST_PASSWORD, window } from './helpers';
 import { sequelize } from '../../src/db';
 import { closeQueues } from '../../src/jobs/queue';
+import { videoCleanup } from '../../src/jobs/processors/videoCleanup';
 import { holdExpiry } from '../../src/jobs/processors/holdExpiry';
 
 // Razorpay is replaced with a fake that returns a new order id per call.
@@ -402,6 +403,63 @@ describe('pickup and return', () => {
     await agent.put(`/api/v1/bookings/${booking.id}/review`).send({ rating: 5, tags: ['Clean bike'], comment: 'Smooth pickup' }).expect(200);
     const review = await agent.get(`/api/v1/bookings/${booking.id}/review`).expect(200);
     expect(review.body.data).toMatchObject({ rating: 5, tags: ['Clean bike'] });
+  });
+
+  it('takes an uploaded condition video, lets only staff watch and download it, and deletes it after 10 days', async () => {
+    const { agent, booking } = await confirmedBooking('+919800000056', 'activa-125', window(170, 24));
+    const staff = await staffAgent('+919800000057');
+    const stranger = await loginAs('+919800000058');
+    const url = `/api/v1/bookings/${booking.id}/condition-video/pickup`;
+    const links = `/api/v1/admin/bookings/${booking.id}/condition-video/pickup`;
+    const put = (who: typeof agent, body: Buffer, type = 'video/mp4') => who.put(url).set('Content-Type', type).send(body);
+    const first = Buffer.alloc(12 * 1024 * 1024, 1); // over the 10 MB document limit
+    const second = Buffer.from('0123456789');
+
+    await agent.put(`/api/v1/bookings/${booking.id}/checkin`).send(CHECKIN).expect(200);
+    expect((await put(agent, second).expect(409)).body.error.code).toBe('NO_HANDOVER');
+    await staff.post(`/api/v1/admin/bookings/${booking.id}/handover`).send({ ...PICKUP, odometerKm: 300 }).expect(201);
+
+    await put(stranger, second).expect(404);
+    await put(agent, second, 'text/html').expect(415);
+    await staff.get(links).expect(404);
+    const up = (await put(agent, first).expect(201)).body.data.video.pickup;
+    expect(up).toMatchObject({ status: 'WAITING', confirmedAt: null, file: { sizeBytes: first.length, available: true } });
+    expect(new Date(up.file.deletesAt).getTime() - new Date(up.file.uploadedAt).getTime()).toBe(10 * 86_400_000);
+    // An upload alone does not let the rider sign.
+    expect((await agent.post(`/api/v1/bookings/${booking.id}/start`).send(sign).expect(409)).body.error.code).toBe('VIDEO_NOT_CONFIRMED');
+
+    await agent.get(links).expect(403);
+    const path = (u: string) => u.slice(u.indexOf('/api/v1'));
+    const old = (await staff.get(links).expect(200)).body.data;
+    await staff.post(`/api/v1/admin/bookings/${booking.id}/condition-video`).send({ handoverType: 'PICKUP', action: 'RESEND', note: 'Too dark' }).expect(200);
+    await put(agent, second, 'video/quicktime').expect(201); // replaces the first one
+    await request(app).get(path(old.watchUrl)).expect(404);
+
+    // Staff had the first video on screen when the second one arrived: they must look at the new one.
+    expect((await staff.post(`/api/v1/admin/bookings/${booking.id}/condition-video`).send({ handoverType: 'PICKUP', action: 'CONFIRM', uploadedAt: up.file.uploadedAt }).expect(409)).body.error.code).toBe('VIDEO_REPLACED');
+
+    const { watchUrl, downloadUrl } = (await staff.get(links).expect(200)).body.data;
+    const part = await request(app).get(path(watchUrl)).set('Range', 'bytes=2-4').expect(206);
+    expect(part.headers).toMatchObject({ 'content-type': 'video/quicktime', 'content-range': 'bytes 2-4/10' });
+    expect(Buffer.from(part.body).toString()).toBe('234');
+    const dl = await request(app).get(path(downloadUrl)).expect(200);
+    expect(dl.headers['content-disposition']).toMatch(new RegExp(`^attachment; filename="?${booking.code}-pickup-[A-Z0-9]+\\.mov"?$`));
+    await request(app).get(path(watchUrl).replace(/sig=.{4}/, 'sig=0000')).expect(403);
+
+    await staff.post(`/api/v1/admin/bookings/${booking.id}/condition-video`).send({ handoverType: 'PICKUP', action: 'CONFIRM' }).expect(200);
+    expect((await put(agent, second).expect(409)).body.error.code).toBe('VIDEO_ALREADY_CHECKED');
+    await staff.get(links).expect(200); // still there after the check
+
+    const age = (interval: string) => sequelize.query(`UPDATE condition_videos SET uploaded_at = now() - interval '${interval}' WHERE booking_id = :id`, { replacements: { id: booking.id } });
+    await age('9 days 23 hours');
+    await videoCleanup();
+    await staff.get(links).expect(200);
+    await age('10 days 1 minute');
+    expect((await videoCleanup()).deleted).toBe(1);
+    await request(app).get(path(watchUrl)).expect(404);
+    expect((await staff.get(links).expect(404)).body.error.message).toMatch(/deleted 10 days/);
+    expect((await agent.get(`/api/v1/bookings/${booking.id}/handover`)).body.data.video.pickup).toMatchObject({ status: 'CONFIRMED', file: { available: false } });
+    await agent.post(`/api/v1/bookings/${booking.id}/start`).send(sign).expect(200); // the check still counts
   });
 
   it('charges a late return by the slip: ₹150 after 9:00 PM, ₹1,000 for a helmet not returned and the papers amount set at the desk', async () => {

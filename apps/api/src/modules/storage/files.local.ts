@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 import { MAX_UPLOAD_BYTES } from '@valleyride/shared';
 import { AppError } from '../../utils/AppError';
-import { localRead, localWrite, verifyLocalSignature } from './storage';
+import { LOCAL_DIR, localRead, localWrite, verifyLocalSignature } from './storage';
 
 /**
  * STORAGE_DRIVER=local: private files on the server's disk (a Docker volume in production), behind the same kind of
@@ -21,8 +21,22 @@ filesLocalRouter.put('/files', express.raw({ type: () => true, limit: MAX_UPLOAD
   res.status(200).end();
 });
 
-filesLocalRouter.get('/files', async (req, res) => {
+const VIDEO_TYPE: Record<string, string> = { mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', '3gp': 'video/3gpp' };
+
+filesLocalRouter.get('/files', async (req, res, next) => {
   const key = check('get', req.query);
+  const video = VIDEO_TYPE[key.split('.').pop() ?? ''];
+  if (video) {
+    if (req.query.download) res.attachment(String(req.query.download).replace(/[^\w.-]/g, '_'));
+    res.set({ 'Cross-Origin-Resource-Policy': 'cross-origin', 'Cache-Control': 'private, no-store', 'Content-Type': video });
+    // Streamed from disk with range requests, so staff can skip through the video and nothing large is held in memory.
+    res.sendFile(key, { root: LOCAL_DIR, dotfiles: 'allow', cacheControl: false }, (err) => {
+      if (!err || res.headersSent) return;
+      for (const h of ['Content-Disposition', 'Content-Type']) res.removeHeader(h);
+      next(new AppError(404, 'NOT_FOUND', 'File not found'));
+    });
+    return;
+  }
   const body = await localRead(key).catch(() => { throw new AppError(404, 'NOT_FOUND', 'File not found'); });
   const ext = key.split('.').pop();
   // Shown on the website and in the app (another origin); private, so never kept by shared caches.

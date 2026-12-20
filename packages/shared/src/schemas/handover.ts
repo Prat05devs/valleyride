@@ -4,7 +4,7 @@ import type { ReturnCharges } from '../policy';
 import { emergencyContactSchema } from './checkin';
 
 const photoKey = z.string().min(1).max(300);
-/** Optional close-ups of existing marks; the rider's WhatsApp video replaces the six required angle photos (R5). */
+/** Optional close-ups of existing marks; the rider's condition video replaces the six required angle photos (R5). */
 const closeUps = z.array(z.object({ key: photoKey, label: z.string().max(40) })).max(12).default([]);
 
 /** Staff, at the desk: readings, helmets and papers handed over, existing marks. The booking stays CONFIRMED. */
@@ -19,10 +19,12 @@ export const pickupHandoverSchema = z.object({
 });
 export type PickupHandoverInput = z.infer<typeof pickupHandoverSchema>;
 
-/** Staff confirm (or ask again for) the condition video the rider sent on WhatsApp. Any staff login, from anywhere. */
+/** Staff confirm (or ask again for) the rider's condition video. Any staff login, from anywhere. */
 export const conditionVideoSchema = z.object({
   handoverType: z.enum(['PICKUP', 'RETURN']),
   action: z.enum(VIDEO_ACTIONS),
+  /** The upload staff had on screen (file.uploadedAt); refused if the rider has replaced it since. */
+  uploadedAt: z.string().datetime().optional(),
   note: z.string().trim().max(200).optional(),
 }).refine((v) => v.action !== 'RESEND' || !!v.note, { message: 'Say what to fix', path: ['note'] });
 export type ConditionVideoInput = z.infer<typeof conditionVideoSchema>;
@@ -68,6 +70,11 @@ export type ReturnHandoverInput = z.infer<typeof returnHandoverSchema>;
 
 export interface HandoverPhotoDTO { label: string; url: string }
 
+/** An uploaded condition video. Once it is past its 10 days, `available` is false and only the dates are left. */
+export interface ConditionVideoFileDTO { uploadedAt: string; deletesAt: string; sizeBytes: number; available: boolean }
+/** Staff only: short-lived links to watch and to download the video. */
+export interface ConditionVideoLinks { watchUrl: string; downloadUrl: string; expiresInSeconds: number }
+
 export interface ConditionVideoDTO {
   status: VideoStatus;
   /** Re-send reason, or "Recorded by staff". */
@@ -75,6 +82,8 @@ export interface ConditionVideoDTO {
   confirmedAt: string | null;
   confirmedBy: string | null;
   updatedAt: string | null;
+  /** Null when the video came on WhatsApp or was recorded by staff. */
+  file: ConditionVideoFileDTO | null;
 }
 
 export interface HandoverDTO {

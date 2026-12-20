@@ -1,6 +1,6 @@
 'use client';
 
-import { describeLate, formatOpenHours, type BookingDTO, type CancellationRefund, type Quote } from '@valleyride/shared';
+import { type ConditionVideoDTO, describeLate, formatOpenHours, type BookingDTO, type CancellationRefund, type Quote } from '@valleyride/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -20,7 +20,8 @@ import { cn } from '@/lib/utils';
 import { istInputToIso, isoToIstInput } from '@/lib/when';
 import { DESK_PHONE } from '@/lib/legal';
 import { API_URL } from '@/lib/api-client';
-import type { HandoverView } from '@/lib/pickup';
+import { conditionVideoLink, type HandoverView } from '@/lib/pickup';
+import { ConditionVideoUpload } from '@/components/condition-video-upload';
 import { linesFromBooking, PriceSummary } from '@/components/booking/price-summary';
 
 const DESK = DESK_PHONE;
@@ -40,7 +41,11 @@ export function BookingDetail({ id }: { id: string }) {
   // While the bike is being handed over the desk may save the readings any minute: poll so "check and sign" appears.
   const handover = useQuery({
     queryKey: ['handover', id], enabled: live, queryFn: () => api.get<HandoverView>(`/bookings/${id}/handover`),
-    refetchInterval: (q) => (b?.status === 'CONFIRMED' && q.state.data?.readiness.checkin === 'DONE' ? 8000 : false),
+    refetchInterval: (q) => {
+      if (b?.status === 'CONFIRMED') return q.state.data?.readiness.checkin === 'DONE' ? 8000 : false;
+      const v = q.state.data?.video.return; // at return: until the desk has checked the video
+      return b?.status === 'ONGOING' && v && v.status !== 'CONFIRMED' && (v.file || v.status === 'RESEND') ? 8000 : false;
+    },
   });
 
   const onExtended = useCallback(() => { setExtending(null); qc.invalidateQueries({ queryKey: ['handover', id] }); }, [qc, id]);
@@ -88,6 +93,10 @@ export function BookingDetail({ id }: { id: string }) {
           {!closed && step > 0 && <Progress step={step} />}
 
           {b.status === 'CONFIRMED' && ready && <PickupSteps bookingId={b.id} ready={ready} />}
+          {b.status === 'ONGOING' && handover.data && (
+            <ReturnVideo bookingId={b.id} video={handover.data.video.return} onDone={() => void handover.refetch()}
+              whatsapp={conditionVideoLink({ code: b.code, moment: 'Return', bike: m?.name ?? 'Bike', registrationNo: handover.data.registrationNo })} />
+          )}
 
           {(b.status === 'COMPLETED' || b.status === 'DEPOSIT_SETTLED') && r && c && (
             <section className="flex flex-col gap-4 rounded-sheet bg-surface p-7">
@@ -253,13 +262,32 @@ function Progress({ step }: { step: number }) {
   );
 }
 
+/** At return: the rider films the bike again at the desk, so any damage can be compared with the pickup video. */
+function ReturnVideo({ bookingId, video, whatsapp, onDone }: { bookingId: string; video: ConditionVideoDTO; whatsapp: string; onDone: () => void }) {
+  const uploaded = video.status === 'WAITING' && !!video.file?.available;
+  return (
+    <section className="flex flex-col gap-3.5 rounded-sheet bg-surface p-7">
+      <h2 className="m-0 text-2xl font-normal">Returning the bike</h2>
+      {video.status === 'CONFIRMED' ? <p role="status" className="m-0 flex items-center gap-2.5 text-lg"><Icon name="check" />Return video checked by our team.</p> : (
+        <>
+          <p className="m-0 text-base text-muted">At the Dorm Hub desk, record a 30–60 second video walking around the bike, starting at the number plate.</p>
+          {video.status === 'RESEND' && <p role="alert" className="m-0 rounded-[20px] bg-orange-tint px-4 py-3 text-orange-ink">Please send it again: {video.note}.</p>}
+          {uploaded && <p role="status" className="m-0 flex items-center gap-2.5 text-base"><Icon name="check" />Video uploaded. Our team will check it at the desk.</p>}
+          <ConditionVideoUpload bookingId={bookingId} type="RETURN" again={uploaded} onDone={onDone} />
+          <p className="m-0 text-sm text-muted">Upload not working? <a className="underline" href={whatsapp} target="_blank" rel="noreferrer">Send it on WhatsApp</a> instead.</p>
+        </>
+      )}
+    </section>
+  );
+}
+
 /** Before pickup: check-in, documents, then (at the desk) the condition video and the signature on the pickup page. */
 function PickupSteps({ bookingId, ready }: { bookingId: string; ready: NonNullable<HandoverView['readiness']> }) {
   const atDesk = ready.handover === 'RECORDED';
   const steps = [
     { done: ready.checkin === 'DONE', title: 'Check in online', text: 'Address, stay, trip and emergency contact (2 minutes).', href: `/account/bookings/${bookingId}/check-in`, cta: ready.checkin === 'DONE' ? 'Edit' : 'Check in now' },
     { done: ready.documents !== 'MISSING', title: 'Driving licence and ID', text: ready.documents === 'VERIFIED' ? 'Verified.' : ready.documents === 'ON_FILE' ? 'Uploaded; bring the originals to the desk.' : 'Upload a photo of each, and bring the originals.', href: '/account/documents', cta: ready.documents === 'MISSING' ? 'Upload' : 'View' },
-    { done: ready.signature === 'SIGNED', title: 'At the Dorm Hub desk', text: atDesk ? 'Your bike is ready: send the condition video on WhatsApp, then sign your rental slip.' : 'We check your originals and hand over the bike. Then you send a short video of it on WhatsApp and sign here.', href: atDesk ? `/account/bookings/${bookingId}/pickup` : undefined, cta: 'Check and sign' },
+    { done: ready.signature === 'SIGNED', title: 'At the Dorm Hub desk', text: atDesk ? 'Your bike is ready: record a short video of it, then sign your rental slip.' : 'We check your originals and hand over the bike. Then you record a short video of it and sign here.', href: atDesk ? `/account/bookings/${bookingId}/pickup` : undefined, cta: 'Check and sign' },
   ];
   return (
     <section className="flex flex-col gap-3 rounded-sheet bg-surface p-7">

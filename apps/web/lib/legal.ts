@@ -26,7 +26,7 @@ export const INSTAGRAM_HANDLE = '@valley.ride';
 export const DESK_HOURS = '8:00 AM – 8:00 PM, every day';
 
 /** Bump when any policy page's substance changes. */
-export const POLICIES_UPDATED = '9 December 2026';
+export const POLICIES_UPDATED = '20 December 2026';
 
 export const POLICY_LINKS = [
   { href: '/terms', label: 'Rental terms' },

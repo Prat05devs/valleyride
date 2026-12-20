@@ -8,10 +8,11 @@ import { returnReminder } from './jobs/processors/returnReminder';
 import { invoicePdf } from './jobs/processors/invoicePdf';
 import { docExpiry } from './jobs/processors/docExpiry';
 import { repaymentDue } from './jobs/processors/repaymentDue';
+import { videoCleanup } from './jobs/processors/videoCleanup';
 import { logger } from './utils/logger';
 
 const PROCESSORS: Record<string, (job: Job) => Promise<unknown>> = {
-  holdExpiry, returnReminder, invoicePdf, docExpiry, repaymentDue,
+  holdExpiry, returnReminder, invoicePdf, docExpiry, repaymentDue, videoCleanup,
 };
 
 async function main() {
@@ -30,6 +31,7 @@ async function main() {
 
   // Repeating jobs. upsertJobScheduler is idempotent, so restarting the worker does not duplicate them.
   await getQueue('bookings').upsertJobScheduler('hold-expiry-sweep', { every: 60_000 }, { name: 'holdExpiry', data: {} });
+  await getQueue('documents').upsertJobScheduler('video-cleanup-hourly', { every: 60 * 60_000 }, { name: 'videoCleanup', data: {} });
   await getQueue('alerts').upsertJobScheduler('doc-expiry-daily', { pattern: '0 9 * * *', tz: 'Asia/Kolkata' }, { name: 'docExpiry', data: {} });
   await getQueue('bookings').upsertJobScheduler('return-reminder-evening', { pattern: '0 18 * * *', tz: 'Asia/Kolkata' }, { name: 'returnReminder', data: {} });
   await getQueue('alerts').upsertJobScheduler('repayment-due-daily', { pattern: '0 9 * * *', tz: 'Asia/Kolkata' }, { name: 'repaymentDue', data: {} });

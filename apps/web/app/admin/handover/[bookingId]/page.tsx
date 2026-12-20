@@ -23,7 +23,7 @@ const CLOSE_UPS = ['Mark 1', 'Mark 2', 'Mark 3', 'Mark 4'];
 const FUEL = [['100', 'Full'], ['75', 'About 3/4'], ['50', 'Half'], ['25', 'About 1/4']];
 
 /**
- * Pickup at the desk (design §3): check-in → originals → readings, helmets and papers → the rider's WhatsApp video,
+ * Pickup at the desk (design §3): check-in → originals → readings, helmets and papers → the rider's condition video,
  * confirmed here → the rider signs on their phone (or on this device with their password) → ONGOING.
  */
 export default function HandoverPage({ params }: { params: Promise<{ bookingId: string }> }) {
@@ -137,7 +137,7 @@ export default function HandoverPage({ params }: { params: Promise<{ bookingId: 
               <Panel title="2 · Bike allotted">
                 <p className="m-0 text-[15px] text-muted">{pickup.odometerKm.toLocaleString('en-IN')} km · {pickup.helmets ?? 0} helmet(s) · papers: {pickup.papers.length ? pickup.papers.map((p) => PAPER_LABEL[p]).join(', ') : 'none'}{pickup.damageNotes ? ` · marks: ${pickup.damageNotes.replace(/\n/g, '; ')}` : ''}</p>
               </Panel>
-              <ConditionVideoPanel step="3 · " bookingId={bookingId} type="PICKUP" video={h.video.pickup} code={b.code} riderWhatsapp={checkin.data.details?.whatsappPhone ?? b.customer.phone} onChange={refresh} />
+              <ConditionVideoPanel step="3 · " bookingId={bookingId} type="PICKUP" returnBy={b.endAt} video={h.video.pickup} code={b.code} riderWhatsapp={checkin.data.details?.whatsappPhone ?? b.customer.phone} onChange={refresh} />
               <Panel title="4 · Rider signs">
                 {h.video.pickup.status !== 'CONFIRMED' ? <p className="m-0 text-[15px] text-muted">The rider can sign once the video is checked.</p> : (
                   <>

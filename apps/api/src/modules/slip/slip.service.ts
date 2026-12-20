@@ -145,7 +145,7 @@ export const slipService = {
         balance: charges ? balanceLine(charges) : 'Settled at return',
       },
       terms: { version: b.termsVersion ?? TERMS_VERSION, acceptedAt: b.termsAcceptedAt },
-      video: pickupVideo ? `Condition video: received on WhatsApp (${SLIP_SUPPORT_PHONE.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2')}) and checked by ${l.staffName(pickupVideo.confirmedBy) ?? 'staff'}${pickupVideo.note ? ` (${pickupVideo.note.toLowerCase()})` : ''}` : null,
+      video: pickupVideo ? `Condition video: ${pickupVideo.uploadedAt ? 'uploaded on valleyride.in' : pickupVideo.note ? 'made at the desk' : `received on WhatsApp (${SLIP_SUPPORT_PHONE.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2')})`} and checked by ${l.staffName(pickupVideo.confirmedBy) ?? 'staff'}${pickupVideo.note ? ` (${pickupVideo.note.toLowerCase()})` : ''}` : null,
       customerSeal: l.pickup?.signedAt ? {
         name, idLine: idNumber ? `${idDoc!.type === 'PASSPORT' ? 'Passport' : 'Aadhaar'} ${idNumber}` : null,
         methodLine: `${SIGN_LINE[(l.pickup.signedMethod ?? 'APP_DRAWN') as SignMethod]}${l.pickup.signedOn === 'STAFF_DEVICE' ? ' on the desk device' : ''}${l.pickup.signedPhone ? ` · ${l.pickup.signedPhone.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2')}` : ''}`,

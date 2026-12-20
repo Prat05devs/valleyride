@@ -57,14 +57,20 @@ export const DISPLAY_TIMEZONE = 'Asia/Kolkata';
 export const STAY_TYPES = ['DORM_HUB', 'OTHER'] as const;
 export type StayType = (typeof STAY_TYPES)[number];
 
-/** Condition video on WhatsApp, confirmed by the desk (docs/RENTAL-SLIP-PICKUP-DESIGN.md §7). */
+/** Condition video, uploaded on the website (or sent on WhatsApp) and confirmed by the desk (docs/RENTAL-SLIP-PICKUP-DESIGN.md §7). */
 export const VIDEO_STATUSES = ['WAITING', 'RESEND', 'CONFIRMED'] as const;
 export type VideoStatus = (typeof VIDEO_STATUSES)[number];
 export const VIDEO_ACTIONS = ['CONFIRM', 'RESEND', 'STAFF_RECORDED'] as const;
 export type VideoAction = (typeof VIDEO_ACTIONS)[number];
 export const VIDEO_RESEND_REASONS = [
-  'Number plate not visible', 'One side missing', 'Too dark', 'Photo with the bike missing',
+  'Number plate not visible', 'One side missing', 'Too dark', 'Rider not shown with the bike',
 ] as const;
+/** Uploaded videos are deleted this many days after they are uploaded; the record of who checked them stays. */
+export const VIDEO_KEEP_DAYS = 10;
+/** About a minute of phone video. Larger files are refused, with WhatsApp as the way round. */
+export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
+export const VIDEO_CONTENT_TYPES = ['video/mp4', 'video/quicktime', 'video/webm', 'video/3gpp'] as const;
+export type VideoContentType = (typeof VIDEO_CONTENT_TYPES)[number];
 
 /** How the rider proved it was them when signing the slip. OTP and AADHAAR_ESIGN wait for a provider (D19). */
 export const SIGN_METHODS = ['PASSWORD', 'OTP', 'AADHAAR_ESIGN', 'APP_DRAWN'] as const;

@@ -1,5 +1,5 @@
 import type {
-  ConditionVideoDTO, ConditionVideoInput, HandoverDTO, HandoverType, PickupHandoverInput, PickupReadiness, ReturnHandoverInput, SignedOn,
+  HandoverDTO, PickupHandoverInput, PickupReadiness, ReturnHandoverInput, SignedOn,
   StartRideInput,
 } from '@valleyride/shared';
 import { returnCharges, TERMS_VERSION } from '@valleyride/shared';
@@ -16,6 +16,7 @@ import { verifyPassword } from '../auth/password';
 import { checkinMissing } from '../checkin/checkin.service';
 import { rentalSlipPdf } from '../slip/rental-slip-pdf';
 import { slipService } from '../slip/slip.service';
+import { videoDTO } from './condition-video.service';
 
 async function toDTO(h: Handover, origin: string): Promise<HandoverDTO> {
   return {
@@ -25,15 +26,6 @@ async function toDTO(h: Handover, origin: string): Promise<HandoverDTO> {
     damageNotes: h.damageNotes, signedAt: h.signedAt ? h.signedAt.toISOString() : null,
     signedMethod: h.signedMethod ?? null, signedOn: h.signedOn ?? null, charges: h.charges ?? null,
     checklist: h.type === 'RETURN' ? { helmetsReturned: !h.charges?.helmetsMissing, documentsReturned: h.papersReturned !== false } : null,
-  };
-}
-
-async function videoDTO(v: ConditionVideo | undefined): Promise<ConditionVideoDTO> {
-  if (!v) return { status: 'WAITING', note: null, confirmedAt: null, confirmedBy: null, updatedAt: null };
-  const by = v.confirmedBy ? await User.findByPk(v.confirmedBy, { attributes: ['fullName'] }) : null;
-  return {
-    status: v.status, note: v.note, confirmedAt: v.confirmedAt ? v.confirmedAt.toISOString() : null,
-    confirmedBy: by?.fullName?.split(/\s+/)[0] ?? (v.confirmedBy ? 'Staff' : null), updatedAt: v.updatedAt.toISOString(),
   };
 }
 
@@ -121,37 +113,6 @@ export const handoverService = {
       video: video?.status ?? 'WAITING',
       signature: pickup?.signedAt ? 'SIGNED' : 'WAITING',
     };
-  },
-
-  /**
-   * The desk's answer to the condition video the rider sent on WhatsApp: received and checked, ask to send again (with
-   * the reason the rider sees), or recorded by staff on the desk phone. Any staff or admin login, from anywhere.
-   */
-  async conditionVideo(staffId: string, bookingId: string, input: ConditionVideoInput, ip: string | null) {
-    await sequelize.transaction(async (t) => {
-      const booking = await Booking.findByPk(bookingId, { lock: t.LOCK.UPDATE, transaction: t });
-      if (!booking) throw new AppError(404, 'NOT_FOUND', 'Booking not found');
-      const type: HandoverType = input.handoverType;
-      if (type === 'PICKUP') {
-        if (booking.status !== 'CONFIRMED') throw new AppError(409, 'INVALID_TRANSITION', 'The pickup video is checked before the ride starts.');
-        const pickup = await Handover.findOne({ where: { bookingId, type: 'PICKUP' }, transaction: t });
-        if (!pickup) throw new AppError(409, 'NO_HANDOVER', 'Save the pickup readings first: the rider films the bike they were given.');
-        if (pickup.signedAt) throw new AppError(409, 'ALREADY_SIGNED', 'The rider has already signed.');
-      } else if (booking.status !== 'ONGOING') {
-        throw new AppError(409, 'INVALID_TRANSITION', 'The return video is checked while the bike is out.');
-      }
-      const confirmed = input.action !== 'RESEND';
-      const note = input.action === 'STAFF_RECORDED' ? ['Recorded by staff', input.note].filter(Boolean).join(': ') : input.action === 'RESEND' ? input.note! : null;
-      await ConditionVideo.upsert({
-        bookingId, type, status: confirmed ? 'CONFIRMED' : 'RESEND', note,
-        confirmedAt: confirmed ? new Date() : null, confirmedBy: confirmed ? staffId : null, updatedBy: staffId,
-      }, { transaction: t });
-      await audit({ id: staffId, ip }, { action: `video.${input.action.toLowerCase()}`, entity: 'booking', entityId: bookingId, diff: { type, note } }, t);
-    });
-    if (input.action === 'RESEND') {
-      const booking = await Booking.findByPk(bookingId, { attributes: ['userId', 'code'] });
-      if (booking) await notifyUser(booking.userId, { title: 'Please send the video again', text: `${booking.code}: ${input.note}. Send the video again on WhatsApp.`, data: { bookingId } });
-    }
   },
 
   /** The rider reports a mark the staff missed; it is added to the pickup notes before they sign. */

@@ -4,6 +4,7 @@ import { PAPER_LABEL, STAY_LABEL, type CheckinDTO } from '@valleyride/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { use, useState } from 'react';
+import { ConditionVideoFile } from '@/components/admin/condition-video-file';
 import { KV, Panel } from '@/components/admin/ui';
 import { Icon } from '@/components/brand/icon';
 import { Badge } from '@/components/ui/badge';
@@ -11,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { docLabel, useAdminBooking } from '@/lib/admin';
 import { api, API_URL, ApiError } from '@/lib/api-client';
 import { newIdempotencyKey } from '@/lib/hold';
+import type { HandoverView } from '@/lib/pickup';
 import { shortName } from '@/lib/bikes';
 import { formatDateTime, formatMinus, formatPaise } from '@/lib/format';
 
@@ -26,6 +28,8 @@ export default function AdminBookingPage({ params }: { params: Promise<{ id: str
   const [error, setError] = useState<string | null>(null);
   const [key] = useState(newIdempotencyKey);
   const checkin = useQuery({ queryKey: ['checkin', id], queryFn: () => api.get<CheckinDTO>(`/bookings/${id}/checkin`), enabled: !!b && b.status !== 'PENDING_PAYMENT' && b.status !== 'EXPIRED' });
+  const handover = useQuery({ queryKey: ['handover', id], queryFn: () => api.get<HandoverView>(`/bookings/${id}/handover`), enabled: !!b?.handovers.length });
+  const videos = handover.data?.video;
   if (!b) return <Panel>Loading…</Panel>;
   const dl = b.documents.find((d) => d.type === 'DL');
   const idDoc = b.documents.find((d) => d.type !== 'DL');
@@ -93,6 +97,12 @@ export default function AdminBookingPage({ params }: { params: Promise<{ id: str
           {ret?.charges && <><KV k="Deducted at return" v={formatMinus(ret.charges.deductionPaise)} /><KV k="Deposit refund" v={formatPaise(ret.charges.refundPaise, true)} /></>}
         </Panel>
       </div>
+      {videos && (videos.pickup.file || videos.return.file) && (
+        <Panel title="Condition videos">
+          <ConditionVideoFile bookingId={id} type="PICKUP" video={videos.pickup} returnBy={b.status === 'CONFIRMED' || b.status === 'ONGOING' ? b.endAt : undefined} />
+          <ConditionVideoFile bookingId={id} type="RETURN" video={videos.return} />
+        </Panel>
+      )}
       <Panel title="Payments" className="overflow-x-auto">
         <table className="w-full min-w-[680px] border-collapse text-sm">
           <thead><tr className="text-left text-[13px] text-muted"><th className="p-2.5 font-normal">Kind</th><th className="p-2.5 font-normal">Razorpay order</th><th className="p-2.5 font-normal">Payment / refund</th><th className="p-2.5 text-right font-normal">Amount</th><th className="p-2.5 font-normal">Status</th><th className="p-2.5 font-normal">When</th></tr></thead>

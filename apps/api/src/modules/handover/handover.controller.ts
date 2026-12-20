@@ -1,8 +1,10 @@
 import type { Request, Response } from 'express';
+import type { HandoverType } from '@valleyride/shared';
 import { z } from 'zod';
 import { invoiceFor } from '../booking/booking.invoice';
 import { invoicePdf } from '../booking/invoice-pdf';
 import { newFileKey, originOf, presignPut } from '../storage/storage';
+import { conditionVideoService } from './condition-video.service';
 import { handoverService } from './handover.service';
 import { reviewService } from './review.service';
 
@@ -19,8 +21,20 @@ export async function recordPickup(req: Request, res: Response) {
   res.status(201).json({ data: await handoverService.forBooking(id(req), originOf(req)) });
 }
 export async function conditionVideo(req: Request, res: Response) {
-  await handoverService.conditionVideo(req.user!.id, id(req), req.body, req.ip ?? null);
+  await conditionVideoService.answer(req.user!.id, id(req), req.body, req.ip ?? null);
   res.json({ data: await handoverService.forBooking(id(req), originOf(req)) });
+}
+const videoType = (req: Request) => String(req.params.type).toUpperCase() as HandoverType;
+/** The body is the raw video, streamed to storage. Riders upload for their own booking, staff for any. */
+export async function uploadVideo(req: Request, res: Response) {
+  const owner = isStaff(req) ? undefined : req.user!.id;
+  await conditionVideoService.upload({ id: req.user!.id, ip: req.ip ?? null }, owner, id(req), videoType(req), {
+    body: req, contentType: (req.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase(), length: Number(req.get('content-length')),
+  });
+  res.status(201).json({ data: await handoverService.forBooking(id(req), originOf(req), owner) });
+}
+export async function videoLinks(req: Request, res: Response) {
+  res.json({ data: await conditionVideoService.links(id(req), videoType(req), originOf(req)) });
 }
 export async function recordReturn(req: Request, res: Response) {
   const { booking, charges } = await handoverService.recordReturn(req.user!.id, id(req), req.body, req.ip ?? null);

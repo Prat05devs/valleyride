@@ -6,7 +6,7 @@ import { logger } from '../utils/logger';
 /** Job names, grouped by the queue that carries them. */
 export const QUEUES = {
   bookings: ['holdExpiry', 'returnReminder'],
-  documents: ['invoicePdf'],
+  documents: ['invoicePdf', 'videoCleanup'],
   alerts: ['docExpiry', 'repaymentDue'],
 } as const;
 
