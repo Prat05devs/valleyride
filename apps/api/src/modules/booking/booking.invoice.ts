@@ -1,12 +1,12 @@
-import { GST_PCT, ONE_WAY_FEE_PAISE, type ReturnCharges } from '@valleyride/shared';
+import { GST_PCT, ONE_WAY_FEE_PAISE, describeLate, type ReturnCharges } from '@valleyride/shared';
 import { Booking, Handover, User, VehicleModel } from '../../db';
 import { AppError } from '../../utils/AppError';
 
 export interface InvoiceLine { label: string; amountPaise: number }
 
 /**
- * Tax invoice data for a booking: the rental at checkout plus extra km and late fees from the return inspection.
- * The refundable deposit and damage recovery are not part of it. GSTIN, SAC and the business address are
+ * Tax invoice data for a booking: the rental at checkout plus extra km and late return from the return inspection.
+ * The refundable deposit and recoveries (damage, missing helmets or papers) are not part of it. GSTIN, SAC and the business address are
  * owner-supplied; missing registration fields are omitted from the receipt.
  */
 export async function invoiceFor(userId: string | null, bookingId: string) {
@@ -26,7 +26,7 @@ export async function invoiceFor(userId: string | null, bookingId: string) {
   if (Number(booking.discountPaise) > 0) lines.push({ label: booking.couponCode ? `Discounts incl. coupon ${booking.couponCode}` : 'Long-rental discount', amountPaise: -Number(booking.discountPaise) });
   if (Number(booking.feesPaise) > 0) lines.push({ label: 'One-way fee', amountPaise: Math.min(Number(booking.feesPaise), ONE_WAY_FEE_PAISE) });
   if (c?.extraKmPaise) lines.push({ label: `Extra km · ${c.extraKm} (taxable component)`, amountPaise: c.extraKmPaise });
-  if (c?.lateFeePaise) lines.push({ label: `Late return · ${c.lateHours} h`, amountPaise: c.lateFeePaise });
+  if (c?.lateFeePaise) lines.push({ label: `Late return · ${describeLate(c)} (taxable component)`, amountPaise: c.lateFeePaise });
 
   const taxablePaise = lines.reduce((s, l) => s + l.amountPaise, 0);
   const taxPaise = Number(booking.taxPaise) + (c?.taxPaise ?? 0);

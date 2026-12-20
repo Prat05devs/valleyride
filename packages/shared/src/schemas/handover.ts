@@ -1,59 +1,98 @@
 import { z } from 'zod';
+import { VEHICLE_PAPERS, VIDEO_ACTIONS, type SignMethod, type SignedOn, type VehiclePaper, type VideoStatus } from '../constants';
 import type { ReturnCharges } from '../policy';
+import { emergencyContactSchema } from './checkin';
 
 const photoKey = z.string().min(1).max(300);
+/** Optional close-ups of existing marks; the rider's WhatsApp video replaces the six required angle photos (R5). */
+const closeUps = z.array(z.object({ key: photoKey, label: z.string().max(40) })).max(12).default([]);
 
-/** Staff, at the desk: the bike's condition before the customer signs. The booking stays CONFIRMED. */
+/** Staff, at the desk: readings, helmets and papers handed over, existing marks. The booking stays CONFIRMED. */
 export const pickupHandoverSchema = z.object({
   odometerKm: z.number().int().min(0),
   fuelLevel: z.number().int().min(0).max(100).optional(),
-  photos: z.array(z.object({ key: photoKey, label: z.string().max(40) })).min(4).max(12),
+  helmetsIssued: z.number().int().min(0).max(2),
+  papers: z.array(z.enum(VEHICLE_PAPERS)).max(VEHICLE_PAPERS.length).default([]),
+  photos: closeUps,
   damageNotes: z.string().trim().max(1000).optional(),
   licenceChecked: z.literal(true),
 });
 export type PickupHandoverInput = z.infer<typeof pickupHandoverSchema>;
 
-export const RELATIONSHIPS = ['Family', 'Friend', 'Partner', 'Colleague'] as const;
+/** Staff confirm (or ask again for) the condition video the rider sent on WhatsApp. Any staff login, from anywhere. */
+export const conditionVideoSchema = z.object({
+  handoverType: z.enum(['PICKUP', 'RETURN']),
+  action: z.enum(VIDEO_ACTIONS),
+  note: z.string().trim().max(200).optional(),
+}).refine((v) => v.action !== 'RESEND' || !!v.note, { message: 'Say what to fix', path: ['note'] });
+export type ConditionVideoInput = z.infer<typeof conditionVideoSchema>;
 
-/** Customer, on their phone: sign, confirm the condition, leave an emergency contact. Moves the booking to ONGOING. */
+/**
+ * The rider signs the rental slip: accepts the terms and proves it is them with their account password (one-time
+ * codes once a provider is set up, D19). App 1.1.0 still sends a drawn signature and an emergency contact; both stay
+ * accepted until app 1.2 (§11 of the design).
+ */
 export const startRideSchema = z.object({
-  signaturePng: z.string().startsWith('data:image/png;base64,').max(400_000),
   acceptedTerms: z.literal(true),
-  conditionConfirmed: z.literal(true),
-  emergencyContact: z.object({
-    name: z.string().trim().min(2).max(80),
-    phone: z.string().regex(/^\+91[6-9]\d{9}$/, 'Enter a 10-digit Indian mobile number'),
-    relationship: z.enum(RELATIONSHIPS),
-  }),
-});
+  termsVersion: z.string().max(20).optional(),
+  password: z.string().min(1).max(200).optional(),
+  /** @deprecated app 1.1.0 */
+  signaturePng: z.string().startsWith('data:image/png;base64,').max(400_000).optional(),
+  /** @deprecated app 1.1.0 */
+  conditionConfirmed: z.literal(true).optional(),
+  /** @deprecated app 1.1.0: check-in now asks for it */
+  emergencyContact: emergencyContactSchema.optional(),
+}).refine((v) => !!v.password || !!v.signaturePng, { message: 'Confirm with your password', path: ['password'] });
 export type StartRideInput = z.infer<typeof startRideSchema>;
 
-/** Customer: a mark on the bike that the pickup checklist missed. Staff add it before the ride starts. */
+/** Staff device: the rider types their own password on the desk phone (no phone of their own, or a dead battery). */
+export const deskSignSchema = z.object({ acceptedTerms: z.literal(true), password: z.string().min(1).max(200) });
+
+/** Customer: a mark on the bike that the staff missed. Staff add it before the ride starts. */
 export const reportMarkSchema = z.object({ note: z.string().trim().min(3).max(500) });
 
-/** Staff, at return: inspection and odometer. Moves the booking to COMPLETED and refunds the deposit. */
+/** Staff, at return: inspection, readings, helmets and papers back. Moves the booking to COMPLETED and refunds the deposit. */
 export const returnHandoverSchema = z.object({
   odometerKm: z.number().int().min(0),
   fuelLevel: z.number().int().min(0).max(100).optional(),
-  photos: z.array(z.object({ key: photoKey, label: z.string().max(40) })).max(12).default([]),
+  photos: closeUps,
   damageNotes: z.string().trim().max(1000).optional(),
   damagePaise: z.number().int().min(0).default(0),
   returnedAt: z.coerce.date().optional(),
-  checklist: z.object({ helmetsReturned: z.boolean(), documentsReturned: z.boolean() }),
+  helmetsReturned: z.number().int().min(0).max(2),
+  papersReturned: z.boolean(),
+  /** Decided at the desk with the owner; only charged when papersReturned is false. */
+  papersChargePaise: z.number().int().min(0).default(0),
 });
 export type ReturnHandoverInput = z.infer<typeof returnHandoverSchema>;
 
 export interface HandoverPhotoDTO { label: string; url: string }
+
+export interface ConditionVideoDTO {
+  status: VideoStatus;
+  /** Re-send reason, or "Recorded by staff". */
+  note: string | null;
+  confirmedAt: string | null;
+  confirmedBy: string | null;
+  updatedAt: string | null;
+}
 
 export interface HandoverDTO {
   type: 'PICKUP' | 'RETURN';
   at: string;
   odometerKm: number;
   fuelLevel: number | null;
+  /** Helmets issued (pickup) or returned (return). */
+  helmets: number | null;
+  papers: VehiclePaper[];
+  papersReturned: boolean | null;
   photos: HandoverPhotoDTO[];
   damageNotes: string | null;
   signedAt: string | null;
+  signedMethod: SignMethod | null;
+  signedOn: SignedOn | null;
   charges: ReturnCharges | null;
+  /** @deprecated app 1.1.0 reads it at return. */
   checklist: { helmetsReturned: boolean; documentsReturned: boolean } | null;
 }
 

@@ -3,11 +3,15 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import type { Request } from 'express';
 import type { PresignedUpload } from '@valleyride/shared';
 import { env } from '../../config/env';
 
+/** The API's public origin, used by the local driver to build its signed links. */
+export const originOf = (req: Request) => `${req.protocol}://${req.get('host')}`;
+
 /**
- * Private files (KYC documents, handover photos, agreements, invoices), uploaded with 10-minute signed PUT links and
+ * Private files (KYC documents, handover photos, rental slips, invoices), uploaded with 10-minute signed PUT links and
  * read through 5-minute signed GET links. `local` (the default, and production on the droplet) keeps them on disk
  * behind HMAC-signed /api/v1/files links; `s3` uses pre-signed S3 URLs.
  */

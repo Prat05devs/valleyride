@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cancellationRefund, lateFeePerHourPaise, returnCharges } from '@valleyride/shared';
+import { cancellationRefund, describeLate, returnCharges, SLIP_RULES } from '@valleyride/shared';
 
 const now = new Date('2026-10-20T03:30:00Z');
 const hoursFromNow = (h: number) => new Date(now.getTime() + h * 3_600_000);
@@ -22,11 +22,31 @@ describe('returnCharges', () => {
     expect(c).toMatchObject({ kmRidden: 657, extraKm: 57, lateHours: 0, refundPaise: 465_800, owedPaise: 0 });
     expect(c.extraKmPaise + c.extraKmTaxPaise).toBe(34_200);
   });
-  it('charges every started late hour at an eighth of the day price', () => {
-    expect(lateFeePerHourPaise(119_900)).toBe(14_988);
-    const c = returnCharges(booking, hunter, { odometerStartKm: 0, odometerEndKm: 10, returnedAt: hoursFromNow(1.01) });
-    expect(c.lateHours).toBe(2);
-    expect(c.lateFeePaise + c.lateFeeTaxPaise).toBe(29_976);
+  // Due back at 09:00 IST. The slip: return by 8:00 PM, ₹150 after 9:00 PM; later days at the day rate (D2).
+  const at = (h: number) => ({ odometerStartKm: 0, odometerEndKm: 10, returnedAt: hoursFromNow(h) });
+  it('charges nothing for a late return on the same day by 9:00 PM', () => {
+    const c = returnCharges(booking, hunter, at(11));               // 20:00 IST
+    expect(c).toMatchObject({ lateHours: 11, lateDays: 0, lateAfterCutoff: false, lateFeePaise: 0, lateFeeTaxPaise: 0 });
+    expect(describeLate(c)).toBe('11 h late, no charge');
+  });
+  it('charges ₹150 once after 9:00 PM, GST included', () => {
+    const c = returnCharges(booking, hunter, at(12.5));             // 21:30 IST
+    expect(c.lateFeePaise + c.lateFeeTaxPaise).toBe(SLIP_RULES.lateFeePaise);
+    expect(describeLate(c)).toBe('after 9:00 PM');
+  });
+  it('charges each extra day at the day rate, plus ₹150 after 9:00 PM', () => {
+    expect(returnCharges(booking, hunter, at(25))).toMatchObject({ lateDays: 1, lateAfterCutoff: false });
+    const c = returnCharges(booking, hunter, at(36.5));            // next day, 21:30 IST
+    expect(c.lateFeePaise + c.lateFeeTaxPaise).toBe(119_900 + 15_000);
+    expect(describeLate(c)).toBe('1 extra day + after 9:00 PM');
+  });
+  it('charges ₹1,000 per helmet not returned and the papers amount decided at the desk, without GST', () => {
+    const c = returnCharges(booking, hunter, { ...at(0), helmetsIssued: 2, helmetsReturned: 1, papersReturned: false, papersChargePaise: 300_000 });
+    expect(c).toMatchObject({ helmetsMissing: 1, helmetsPaise: 100_000, papersPaise: 300_000, taxPaise: 0, deductionPaise: 400_000, refundPaise: 100_000 });
+  });
+  it('charges nothing for papers when they come back, whatever amount was typed', () => {
+    expect(returnCharges(booking, hunter, { ...at(0), papersReturned: true, papersChargePaise: 300_000 }).papersPaise).toBe(0);
+    expect(returnCharges(booking, hunter, { ...at(0), papersReturned: false }).papersPaise).toBe(0);
   });
   it('reports anything above the deposit as owed', () => {
     const c = returnCharges(booking, hunter, { odometerStartKm: 0, odometerEndKm: 600, returnedAt: hoursFromNow(0), damagePaise: 700_000 });

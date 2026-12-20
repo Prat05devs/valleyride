@@ -200,7 +200,7 @@ export const adminService = {
     const b = await Booking.findByPk(id, {
       include: [
         { model: User, as: 'customer', attributes: ['id', 'fullName', 'phone', 'email'] },
-        { model: Vehicle, as: 'vehicle', attributes: ['id', 'registrationNo', 'odometerKm'] },
+        { model: Vehicle, as: 'vehicle', attributes: ['id', 'registrationNo', 'odometerKm', 'colour'] },
         { model: VehicleModel, as: 'model' },
       ],
     });
@@ -219,29 +219,37 @@ export const adminService = {
     const AUDIT_TEXT: Record<string, string> = {
       'handover.pickup': 'Pickup recorded at the desk', 'handover.return': 'Return inspected', 'booking.cancelled': 'Booking cancelled', 'payment.captured': 'Payment captured', 'payment.refund': 'Refund sent', 'payment.refund_failed': 'Refund failed, retry it in Razorpay', 'booking.extend': 'Trip extended',
       'kyc.verified': 'Document verified', 'kyc.rejected': 'Document rejected',
+      'checkin.staff': 'Check-in filled in at the desk', 'video.confirm': 'Condition video received and checked', 'video.resend': 'Asked the rider to send the video again',
+      'video.staff_recorded': 'Condition video recorded by staff', 'handover.desk_sign': 'Rider signed on the desk device',
     };
     const activity = [
       { text: `Hold created on ${r.vehicle.registrationNo} for 15 minutes`, by: 'Customer', at: (b.get('createdAt') as Date).toISOString() },
-      ...handovers.filter((h) => h.signedAt).map((h) => ({ text: 'Rider signed the agreement, ride started', by: 'Customer', at: h.signedAt!.toISOString() })),
+      ...handovers.filter((h) => h.signedAt).map((h) => ({ text: 'Rider signed the rental slip, ride started', by: 'Customer', at: h.signedAt!.toISOString() })),
       ...audits.map((a) => {
-        const d = (a.diff as { note?: string; reason?: string; amountPaise?: number } | null) ?? {};
+        const d = (a.diff as { note?: string; reason?: string; amountPaise?: number; type?: string } | null) ?? {};
         const actor = (a as AuditLog & { actor?: User }).actor;
         const money = a.action.startsWith('payment.') && d.amountPaise ? ` · ₹${(d.amountPaise / 100).toFixed(2)}` : '';
         const note = d.note ?? d.reason;
-        return { text: `${AUDIT_TEXT[a.action] ?? a.action}${money}${note ? `: ${note}` : ''}`, by: actor?.fullName ?? (a.actorId ? 'Staff' : 'System'), at: (a.get('createdAt') as Date).toISOString() };
+        const base = AUDIT_TEXT[a.action] ?? a.action;
+        const text = a.action.startsWith('video.') && d.type ? base.replace(/condition video|the video/i, d.type === 'RETURN' ? 'return video' : 'pickup video').replace(/^./, (c) => c.toUpperCase()) : base;
+        return { text: `${text}${money}${note ? `: ${note}` : ''}`, by: actor?.fullName ?? (a.actorId ? 'Staff' : 'System'), at: (a.get('createdAt') as Date).toISOString() };
       }),
     ].sort((x, y) => y.at.localeCompare(x.at));
     return {
       ...b.toDTO(),
       customer: { id: r.customer.id, name: r.customer.fullName, phone: r.customer.phone, email: r.customer.email },
-      vehicle: { id: r.vehicle.id, registrationNo: r.vehicle.registrationNo, odometerKm: r.vehicle.odometerKm },
+      vehicle: { id: r.vehicle.id, registrationNo: r.vehicle.registrationNo, odometerKm: r.vehicle.odometerKm, colour: r.vehicle.colour ?? null },
       model: { slug: r.model.slug, name: r.model.name, extraKmPaise: r.model.extraKmPaise, pricePerDayPaise: r.model.priceDayPaise },
       pickupLocation: locations.find((l) => l.id === b.pickupLocationId)?.name ?? null,
       returnLocation: locations.find((l) => l.id === b.returnLocationId)?.name ?? null,
       documents: docs.map(toDocumentDTO),
       payments: payments.map((p) => ({ id: p.id, kind: p.kind, status: p.status, amountPaise: Number(p.amountPaise), providerOrderId: p.providerOrderId, providerPaymentId: p.providerPaymentId, at: (p.get('createdAt') as Date).toISOString() })),
       activity,
-      handovers: handovers.map((h) => ({ type: h.type, odometerKm: h.odometerKm, fuelLevel: h.fuelLevel, photos: h.photos.length, damageNotes: h.damageNotes, signedAt: h.signedAt?.toISOString() ?? null, charges: h.charges, emergencyContact: h.emergencyContact, at: h.createdAt.toISOString() })),
+      handovers: handovers.map((h) => ({
+        type: h.type, odometerKm: h.odometerKm, fuelLevel: h.fuelLevel, helmets: h.helmets, papers: h.papers, papersReturned: h.papersReturned ?? null,
+        photos: h.photos.length, damageNotes: h.damageNotes, signedAt: h.signedAt?.toISOString() ?? null, signedMethod: h.signedMethod ?? null,
+        signedOn: h.signedOn ?? null, charges: h.charges ?? null, at: h.occurredAt.toISOString(),
+      })),
     };
   },
 

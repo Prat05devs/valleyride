@@ -1,4 +1,4 @@
-import type { Transaction } from 'sequelize';
+import { QueryTypes, type Transaction } from 'sequelize';
 import type { PaymentResultDTO } from '@valleyride/shared';
 import { Booking, Coupon, Payment, sequelize } from '../../db';
 import { getQueue } from '../../jobs/queue';
@@ -191,7 +191,9 @@ export const paymentService = {
         return { refund: payment };
       }
       assertTransition(booking.status, 'CONFIRMED');
-      await booking.update({ status: 'CONFIRMED', holdExpiresAt: null }, { transaction: t });
+      // S.No. on the rental slip: a running number, given in payment order.
+      const [slip] = await sequelize.query<{ no: number }>("SELECT nextval('bookings_slip_no_seq') AS no", { type: QueryTypes.SELECT, transaction: t });
+      await booking.update({ status: 'CONFIRMED', holdExpiresAt: null, slipNo: Number(slip!.no) }, { transaction: t });
       if (booking.couponCode) await Coupon.increment('used', { by: 1, where: { code: booking.couponCode }, transaction: t });
       return { confirmed: booking.id };
     });

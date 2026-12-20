@@ -52,3 +52,27 @@ export type RepaymentStatus = (typeof REPAYMENT_STATUSES)[number];
 
 /** Times are stored in UTC and shown in this zone. */
 export const DISPLAY_TIMEZONE = 'Asia/Kolkata';
+
+/** Check-in: is the rider staying at Dorm Hub (room number) or somewhere else (stay name)? */
+export const STAY_TYPES = ['DORM_HUB', 'OTHER'] as const;
+export type StayType = (typeof STAY_TYPES)[number];
+
+/** Condition video on WhatsApp, confirmed by the desk (docs/RENTAL-SLIP-PICKUP-DESIGN.md §7). */
+export const VIDEO_STATUSES = ['WAITING', 'RESEND', 'CONFIRMED'] as const;
+export type VideoStatus = (typeof VIDEO_STATUSES)[number];
+export const VIDEO_ACTIONS = ['CONFIRM', 'RESEND', 'STAFF_RECORDED'] as const;
+export type VideoAction = (typeof VIDEO_ACTIONS)[number];
+export const VIDEO_RESEND_REASONS = [
+  'Number plate not visible', 'One side missing', 'Too dark', 'Photo with the bike missing',
+] as const;
+
+/** How the rider proved it was them when signing the slip. OTP and AADHAAR_ESIGN wait for a provider (D19). */
+export const SIGN_METHODS = ['PASSWORD', 'OTP', 'AADHAAR_ESIGN', 'APP_DRAWN'] as const;
+export type SignMethod = (typeof SIGN_METHODS)[number];
+export const SIGNED_ON = ['RIDER_DEVICE', 'STAFF_DEVICE'] as const;
+export type SignedOn = (typeof SIGNED_ON)[number];
+
+/** Papers handed over with the bike (term 7), from the vehicle's own documents. */
+export const VEHICLE_PAPERS = ['RC', 'INSURANCE', 'PUC', 'PERMIT'] as const;
+export type VehiclePaper = (typeof VEHICLE_PAPERS)[number];
+export const PAPER_LABEL: Record<VehiclePaper, string> = { RC: 'RC copy', INSURANCE: 'Insurance', PUC: 'PUC', PERMIT: 'Permit' };

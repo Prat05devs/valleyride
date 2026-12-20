@@ -1,8 +1,7 @@
 import type { Request, Response } from 'express';
-import { presignGet, presignPut, newFileKey } from './s3-presign';
+import { newFileKey, originOf, presignGet, presignPut } from '../storage/storage';
 import { kycService } from './kyc.service';
 
-export const originOf = (req: Request) => `${req.protocol}://${req.get('host')}`;
 
 export async function presign(req: Request, res: Response) {
   const key = newFileKey(`kyc/${req.user!.id}/${String(req.body.type).toLowerCase()}`, req.body.contentType);

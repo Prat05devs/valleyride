@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { uuid, withRentalWindow } from './common';
 import type { BookingStatus } from '../constants';
+import { TERMS_VERSION } from '../terms';
 
 export const availabilityQuerySchema = withRentalWindow(
   z.object({ startAt: z.coerce.date(), endAt: z.coerce.date(), pickup: uuid.optional(), return: uuid.optional() }),
@@ -21,6 +22,11 @@ export type QuoteRequestInput = z.infer<typeof quoteRequestSchema>;
 
 export const createBookingSchema = quoteRequestSchema.safeExtend({
   expectedPayNowPaise: z.number().int().nonnegative().optional(),
+});
+
+/** Checkout: the rider accepts the rental terms before paying. Only the current version is accepted. */
+export const acceptTermsSchema = z.object({
+  termsVersion: z.string().max(20).refine((v) => v === TERMS_VERSION, { message: 'The rental terms have changed. Please read them again.' }),
 });
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
 
@@ -53,6 +59,10 @@ export interface BookingDTO {
   couponCode: string | null;
   /** Duration discount applied at booking time (the coupon is the rest of discountPaise). */
   tierPct: number;
+  /** Running slip number (S.No.), given when the payment is confirmed. */
+  slipNo: number | null;
+  termsVersion: string | null;
+  termsAcceptedAt: string | null;
   /** GET /bookings/:id only: the unpaid Razorpay order while the hold lasts, so the app can resume paying. */
   pendingOrderId?: string | null;
 }

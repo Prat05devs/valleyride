@@ -10,6 +10,7 @@ export class Vehicle extends Model<InferAttributes<Vehicle>, InferCreationAttrib
   declare status: CreationOptional<VehicleStatus>;
   declare odometerKm: CreationOptional<number>;
   declare purchasedOn: string | null;
+  declare colour: CreationOptional<string | null>;
 
   static initModel(sequelize: Sequelize) {
     Vehicle.init({
@@ -21,6 +22,7 @@ export class Vehicle extends Model<InferAttributes<Vehicle>, InferCreationAttrib
       status:         { type: DataTypes.STRING, allowNull: false, defaultValue: 'ACTIVE' },
       odometerKm:     { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
       purchasedOn:    { type: DataTypes.DATEONLY },
+      colour:         { type: DataTypes.STRING(30) },
     }, { sequelize, tableName: 'vehicles', underscored: true });
   }
 

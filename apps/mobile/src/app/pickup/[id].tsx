@@ -14,7 +14,7 @@ import { useBooking, useHandover, useModels } from '@/lib/data';
 import { fmtDateTime, inr } from '@/lib/format';
 import { useSession } from '@/lib/session';
 import { colors, fonts } from '@/theme';
-import { lateFeePerHourPaise } from '@valleyride/shared';
+import { SLIP_RULES, slipClock } from '@valleyride/shared';
 
 const CHECKS = ['No dents', 'Tyres in good shape', 'Lights, horn and indicators work', 'Mirrors and helmet handed over', 'Brakes checked'];
 
@@ -95,7 +95,7 @@ export default function Pickup() {
               <Line label="" value={fmtDateTime(booking.endAt)} />
               <Line label="Included" value={`${booking.kmIncluded} km${model ? ` · then ₹${model.extraKmPaise / 100}/km` : ''}`} />
               <Line label="Deposit" value={`${inr(booking.depositPaise)}, refundable`} />
-              {model && <Line label="Late return" value={`${inr(lateFeePerHourPaise(model.pricePerDayPaise))} per hour incl. GST`} />}
+              <Line label="Late return" value={`${inr(SLIP_RULES.lateFeePaise)} after ${slipClock(SLIP_RULES.lateFeeAfter)}; day rate per extra day`} />
               <T v="label" style={{ lineHeight: 20 }}>Damage found at return is charged from the deposit after inspection. Helmets for rider and pillion are compulsory.</T>
             </Card>
             <Card style={{ gap: 10 }}>

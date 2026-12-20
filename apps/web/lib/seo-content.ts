@@ -43,7 +43,7 @@ export function generalFaqs(models: VehicleModelDTO[]): Faq[] {
     },
     {
       q: 'What documents do I need to rent a bike in Dehradun?',
-      a: 'To rent from Valley Ride you need a valid driving licence for two-wheelers and an ID proof. The Royal Enfield motorcycles need a licence for geared motorcycles (MCWG); the Honda Activa 125 is gearless (MCWOG or MCWG). Upload photos of the documents in your account before pickup and bring the originals to Dorm Hub. If you upload Aadhaar, you can use a masked Aadhaar.',
+      a: 'To rent from Valley Ride you need a valid driving licence for two-wheelers and an ID proof. The Royal Enfield motorcycles need a licence for geared motorcycles (MCWG); the Honda Activa 125 is gearless (MCWOG or MCWG). Upload photos of both in your account before you book (the website asks for them if they are missing) and bring the originals to Dorm Hub. If you upload Aadhaar, you can use a masked Aadhaar.',
     },
     {
       q: 'Is there a security deposit for bike rental in Dehradun?',
@@ -260,7 +260,7 @@ export function enfieldFaqs(models: VehicleModelDTO[]): Faq[] {
     },
     {
       q: 'Which licence do I need to rent a Royal Enfield?',
-      a: 'A driving licence for geared motorcycles (MCWG). Upload it with an ID proof before pickup and bring the originals to Dorm Hub, Sahastradhara Road.',
+      a: 'A driving licence for geared motorcycles (MCWG). Upload it with an ID proof before you book and bring the originals to Dorm Hub, Sahastradhara Road.',
     },
   ];
 }
@@ -292,7 +292,7 @@ export function adventureFaqs(models: VehicleModelDTO[]): Faq[] {
     },
     {
       q: 'Which licence do I need for a KTM, Triumph or adventure bike?',
-      a: 'A driving licence for geared motorcycles (MCWG). Upload it with an ID proof before pickup and bring the originals to Dorm Hub.',
+      a: 'A driving licence for geared motorcycles (MCWG). Upload it with an ID proof before you book and bring the originals to Dorm Hub.',
     },
   ];
 }

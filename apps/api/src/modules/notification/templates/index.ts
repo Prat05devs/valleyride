@@ -4,8 +4,8 @@ import { formatPaise } from '../../../utils/money';
 export const bookingConfirmedMessage = (b: { code: string; startAt: Date; totalPaise: number }) =>
   `Your Valley Ride booking ${b.code} is confirmed for ${formatIST(b.startAt)}. Paid: ${formatPaise(b.totalPaise)}.`;
 
-export const agreementSignedMessage = (code: string) =>
-  `Your Valley Ride agreement for ${code} is signed. Ride safe! The signed copy is in the app under Trips.`;
+export const slipSignedMessage = (code: string) =>
+  `Your Valley Ride rental slip for ${code} is signed. Ride safe! Download it any time from My bookings on valleyride.in.`;
 
 export const returnReminderMessage = (b: { code: string; endAt: Date; place: string }) =>
   `Reminder: return booking ${b.code} at ${b.place} by ${formatIST(b.endAt)}. Running late? Extend from the app so the bike isn't booked for someone else.`;

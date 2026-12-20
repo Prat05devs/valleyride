@@ -28,10 +28,10 @@ let fixture: Awaited<ReturnType<typeof ids>>;
 beforeAll(async () => { fixture = await ids(); });
 afterAll(async () => { await closeQueues(); await sequelize.close(); });
 
-const bookingBody = (slug: string, w: { startAt: string; endAt: string }) => ({
+const bookingBody = (slug: string, w: { startAt: string; endAt: string }, hub = fixture.locations[0]) => ({
   vehicleModelId: fixture.model[slug],
-  pickupLocationId: fixture.locations[0],
-  returnLocationId: fixture.locations[0],
+  pickupLocationId: hub,
+  returnLocationId: hub,
   ...w,
 });
 
@@ -66,7 +66,7 @@ describe('public catalogue', () => {
   });
 
   it('returns free units per model', async () => {
-    const res = await request(app).get('/api/v1/availability').query(window(60)).expect(200);
+    const res = await request(app).get('/api/v1/availability').query({ ...window(60), pickup: fixture.locations[0] }).expect(200);
     const free = Object.fromEntries(res.body.data.map((r: any) => [r.model_id, r.free]));
     expect(free[fixture.model['activa-125']]).toBe(15);
     expect(free[fixture.model['himalayan-450']]).toBe(5);
@@ -164,7 +164,7 @@ describe('booking engine', () => {
     const agent = await loginAs('+919800000012');
     const w = window(80);
     const results = await Promise.all(Array.from({ length: 6 }, () =>
-      agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send(bookingBody('himalayan-450', w))));
+      agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send(bookingBody('himalayan-450', w, fixture.soloHub))));
     const statuses = results.map((r) => r.status).sort();
     expect(statuses).toEqual([201, 409, 409, 409, 409, 409]);
     const conflict = results.find((r) => r.status === 409)!;
@@ -172,9 +172,9 @@ describe('booking engine', () => {
     const vehicles = new Set(results.filter((r) => r.status === 201).map((r) => r.body.data.booking.id));
     expect(vehicles.size).toBe(1);
 
-    const avail = await request(app).get('/api/v1/availability').query(w).expect(200);
-    expect(avail.body.data.find((r: any) => r.model_id === fixture.model['himalayan-450']).free).toBe(4);
-    const hub = await request(app).get('/api/v1/availability').query({ ...w, pickup: fixture.locations[0] }).expect(200);
+    const avail = await request(app).get('/api/v1/availability').query({ ...w, pickup: fixture.locations[0] }).expect(200);
+    expect(avail.body.data.find((r: any) => r.model_id === fixture.model['himalayan-450']).free).toBe(5);
+    const hub = await request(app).get('/api/v1/availability').query({ ...w, pickup: fixture.soloHub }).expect(200);
     expect(hub.body.data.find((r: any) => r.model_id === fixture.model['himalayan-450']).free).toBe(0);
   });
 
@@ -243,9 +243,9 @@ describe('Razorpay webhook', () => {
 });
 
 /** Books and confirms through a signed payment.captured webhook. */
-async function confirmedBooking(phone: string, slug: string, w: { startAt: string; endAt: string }) {
+async function confirmedBooking(phone: string, slug: string, w: { startAt: string; endAt: string }, hub?: string) {
   const agent = await loginAs(phone);
-  const created = await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send(bookingBody(slug, w)).expect(201);
+  const created = await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send(bookingBody(slug, w, hub)).expect(201);
   const { booking, razorpayOrderId } = created.body.data;
   await capture(razorpayOrderId, booking.totalPaise);
   return { agent, booking };
@@ -329,36 +329,69 @@ async function staffAgent(phone: string) {
 }
 
 const SIGNATURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-const photos = ['Front', 'Left', 'Right', 'Rear'].map((label) => ({ key: `handovers/test/${label}.jpg`, label }));
+const CHECKIN = {
+  fullName: 'Meera Sharma', whatsappPhone: '+919812345600', permanentAddress: '14 Rajpur Road, Dehradun 248001',
+  emergencyContact: { name: 'Ravi Sharma', phone: '+919812345678', relationship: 'Family' },
+  arrivingFrom: 'Delhi', stay: { type: 'DORM_HUB', roomNo: '204' }, destination: 'Mussoorie',
+};
+const PICKUP = { odometerKm: 1055, fuelLevel: 75, helmetsIssued: 2, papers: ['RC', 'INSURANCE', 'PUC'], licenceChecked: true };
+
+/** Check-in, desk readings and the confirmed WhatsApp video: everything before the rider signs. */
+async function readyToSign(agent: Awaited<ReturnType<typeof loginAs>>, staff: Awaited<ReturnType<typeof loginAs>>, bookingId: string, odometerKm = 1055) {
+  await agent.put(`/api/v1/bookings/${bookingId}/checkin`).send(CHECKIN).expect(200);
+  await staff.post(`/api/v1/admin/bookings/${bookingId}/handover`).send({ ...PICKUP, odometerKm }).expect(201);
+  await staff.post(`/api/v1/admin/bookings/${bookingId}/condition-video`).send({ handoverType: 'PICKUP', action: 'CONFIRM' }).expect(200);
+}
+const sign = { acceptedTerms: true, password: TEST_PASSWORD };
 
 describe('pickup and return', () => {
-  it('runs a trip from desk handover to deposit refund, with the invoice and a review', async () => {
+  it('runs a trip from check-in, WhatsApp video and digital signature to deposit refund, with the invoice and a review', async () => {
     const w = window(150, 72); // Hunter 350, 3 days: 600 km included, ₹6/km after
     const { agent, booking } = await confirmedBooking('+919800000050', 'hunter-350', w);
     const staff = await staffAgent('+919800000051');
 
     await agent.post(`/api/v1/bookings/${booking.id}/start`).send({}).expect(422);
-    const start = { signaturePng: SIGNATURE, acceptedTerms: true, conditionConfirmed: true, emergencyContact: { name: 'Meera Sharma', phone: '+919812345678', relationship: 'Family' } };
-    const early = await agent.post(`/api/v1/bookings/${booking.id}/start`).send(start).expect(409);
-    expect(early.body.error.code).toBe('NO_HANDOVER');
+    expect((await agent.post(`/api/v1/bookings/${booking.id}/start`).send(sign).expect(409)).body.error.code).toBe('NO_HANDOVER');
 
-    await agent.post(`/api/v1/admin/bookings/${booking.id}/handover`).send({ odometerKm: 1055, photos, licenceChecked: true }).expect(403);
-    await staff.post(`/api/v1/admin/bookings/${booking.id}/handover`)
-      .send({ odometerKm: 1055, fuelLevel: 75, photos, damageNotes: 'Small scratch on the left side panel', licenceChecked: true }).expect(201);
+    // The desk can't hand over before check-in; the rider checks in on the web.
+    expect((await staff.post(`/api/v1/admin/bookings/${booking.id}/handover`).send(PICKUP).expect(409)).body.error.code).toBe('CHECKIN_INCOMPLETE');
+    const prefill = (await agent.get(`/api/v1/bookings/${booking.id}/checkin`).expect(200)).body.data;
+    expect(prefill).toMatchObject({ details: null, missing: ['DETAILS'], prefill: { whatsappPhone: '+919800000050' } });
+    await agent.put(`/api/v1/bookings/${booking.id}/checkin`).send({ ...CHECKIN, stay: { type: 'DORM_HUB', roomNo: '' } }).expect(422);
+    const checkin = (await agent.put(`/api/v1/bookings/${booking.id}/checkin`).send(CHECKIN).expect(200)).body.data;
+    expect(checkin.details).toMatchObject({ stay: { type: 'DORM_HUB', roomNo: '204' }, completedVia: 'RIDER' });
+    expect((await agent.get('/api/v1/me/rider-profile').expect(200)).body.data.emergencyContact.name).toBe('Ravi Sharma');
 
-    const seen = await agent.get(`/api/v1/bookings/${booking.id}/handover`).expect(200);
-    expect(seen.body.data.pickup).toMatchObject({ odometerKm: 1055, signedAt: null });
-    expect(seen.body.data.pickup.photos).toHaveLength(4);
-    expect(seen.body.data.pickup.photos[0].url).toContain('sig=');
+    await agent.post(`/api/v1/admin/bookings/${booking.id}/handover`).send(PICKUP).expect(403);
+    // The video can't be checked before the bike is allotted.
+    expect((await staff.post(`/api/v1/admin/bookings/${booking.id}/condition-video`).send({ handoverType: 'PICKUP', action: 'CONFIRM' }).expect(409)).body.error.code).toBe('NO_HANDOVER');
+    await staff.post(`/api/v1/admin/bookings/${booking.id}/handover`).send({ ...PICKUP, damageNotes: 'Small scratch on the left side panel' }).expect(201);
+
+    const seen = (await agent.get(`/api/v1/bookings/${booking.id}/handover`).expect(200)).body.data;
+    expect(seen.pickup).toMatchObject({ odometerKm: 1055, helmets: 2, papers: ['RC', 'INSURANCE', 'PUC'], signedAt: null, photos: [] });
+    expect(seen.video.pickup.status).toBe('WAITING');
+    expect(seen.readiness).toMatchObject({ checkin: 'DONE', documents: 'ON_FILE', handover: 'RECORDED', video: 'WAITING', signature: 'WAITING' });
 
     await agent.post(`/api/v1/bookings/${booking.id}/handover/report`).send({ note: 'Dent on the rear mudguard' }).expect(200);
-    const started = await agent.post(`/api/v1/bookings/${booking.id}/start`).send(start).expect(200);
-    expect(started.body.data.status).toBe('ONGOING');
+    expect((await agent.post(`/api/v1/bookings/${booking.id}/start`).send(sign).expect(409)).body.error.code).toBe('VIDEO_NOT_CONFIRMED');
+    await staff.post(`/api/v1/admin/bookings/${booking.id}/condition-video`).send({ handoverType: 'PICKUP', action: 'RESEND' }).expect(422);
+    await staff.post(`/api/v1/admin/bookings/${booking.id}/condition-video`).send({ handoverType: 'PICKUP', action: 'RESEND', note: 'Number plate not visible' }).expect(200);
+    expect((await agent.get(`/api/v1/bookings/${booking.id}/handover`)).body.data.video.pickup).toMatchObject({ status: 'RESEND', note: 'Number plate not visible' });
+    await staff.post(`/api/v1/admin/bookings/${booking.id}/condition-video`).send({ handoverType: 'PICKUP', action: 'CONFIRM' }).expect(200);
+    expect((await agent.get(`/api/v1/bookings/${booking.id}/handover`)).body.data.video.pickup).toMatchObject({ status: 'CONFIRMED', note: null });
 
-    // 657 km ridden, returned on time: 57 km × ₹6 = ₹342 including 18% GST out of the ₹5,000 deposit.
-    const ret = await staff.post(`/api/v1/admin/bookings/${booking.id}/return`).set('Idempotency-Key', newKey())
-      .send({ odometerKm: 1712, returnedAt: w.endAt, checklist: { helmetsReturned: true, documentsReturned: true } }).expect(201);
-    expect(ret.body.data.charges).toMatchObject({ kmRidden: 657, extraKm: 57, extraKmPaise: 28_983, taxPaise: 5_217, lateFeePaise: 0, refundPaise: 465_800 });
+    expect((await agent.post(`/api/v1/bookings/${booking.id}/start`).send({ ...sign, password: 'wrong-password' }).expect(422)).body.error.code).toBe('WRONG_PASSWORD');
+    const started = await agent.post(`/api/v1/bookings/${booking.id}/start`).set('User-Agent', 'test-browser').send(sign).expect(200);
+    expect(started.body.data.status).toBe('ONGOING');
+    const [signed] = await sequelize.query<any>(`SELECT signed_method, signed_on, signed_phone, signed_user_agent, slip_file_key FROM handovers WHERE booking_id = :id AND type = 'PICKUP'`, { replacements: { id: booking.id }, type: QueryTypes.SELECT });
+    expect(signed).toMatchObject({ signed_method: 'PASSWORD', signed_on: 'RIDER_DEVICE', signed_phone: '+919800000050', signed_user_agent: 'test-browser', slip_file_key: `slips/${booking.id}/signed.pdf` });
+
+    // The return needs the return video too. 657 km ridden, on time: 57 km × ₹6 = ₹342 incl. GST from the ₹5,000 deposit.
+    const back = { odometerKm: 1712, returnedAt: w.endAt, helmetsReturned: 2, papersReturned: true };
+    expect((await staff.post(`/api/v1/admin/bookings/${booking.id}/return`).set('Idempotency-Key', newKey()).send(back).expect(409)).body.error.code).toBe('VIDEO_NOT_CONFIRMED');
+    await staff.post(`/api/v1/admin/bookings/${booking.id}/condition-video`).send({ handoverType: 'RETURN', action: 'STAFF_RECORDED' }).expect(200);
+    const ret = await staff.post(`/api/v1/admin/bookings/${booking.id}/return`).set('Idempotency-Key', newKey()).send(back).expect(201);
+    expect(ret.body.data.charges).toMatchObject({ kmRidden: 657, extraKm: 57, extraKmPaise: 28_983, taxPaise: 5_217, lateFeePaise: 0, helmetsPaise: 0, papersPaise: 0, refundPaise: 465_800 });
     expect(ret.body.data.booking.status).toBe('DEPOSIT_SETTLED'); // the fake Razorpay processes refunds at once
 
     const inv = await agent.get(`/api/v1/bookings/${booking.id}/invoice`).expect(200);
@@ -371,16 +404,83 @@ describe('pickup and return', () => {
     expect(review.body.data).toMatchObject({ rating: 5, tags: ['Clean bike'] });
   });
 
-  it('charges a late return per started hour at an eighth of the day price', async () => {
-    const w = window(160, 24);
+  it('charges a late return by the slip: ₹150 after 9:00 PM, ₹1,000 for a helmet not returned and the papers amount set at the desk', async () => {
+    const w = window(160, 24); // due back at 09:00 IST
     const { agent, booking } = await confirmedBooking('+919800000052', 'activa-125', w);
     const staff = await staffAgent('+919800000053');
-    await staff.post(`/api/v1/admin/bookings/${booking.id}/handover`).send({ odometerKm: 100, photos, licenceChecked: true }).expect(201);
-    await agent.post(`/api/v1/bookings/${booking.id}/start`).send({ signaturePng: SIGNATURE, acceptedTerms: true, conditionConfirmed: true, emergencyContact: { name: 'Ravi Kumar', phone: '+919812345679', relationship: 'Friend' } }).expect(200);
-    const returnedAt = new Date(new Date(w.endAt).getTime() + 90 * 60_000).toISOString(); // 1.5 h late → 2 hours
+    await readyToSign(agent, staff, booking.id, 100);
+    await agent.post(`/api/v1/bookings/${booking.id}/start`).send(sign).expect(200);
+    await staff.post(`/api/v1/admin/bookings/${booking.id}/condition-video`).send({ handoverType: 'RETURN', action: 'CONFIRM' }).expect(200);
+    const returnedAt = new Date(new Date(w.endAt).getTime() + 12.5 * 3_600_000).toISOString(); // 21:30 IST, same day
     const ret = await staff.post(`/api/v1/admin/bookings/${booking.id}/return`).set('Idempotency-Key', newKey())
-      .send({ odometerKm: 150, returnedAt, checklist: { helmetsReturned: true, documentsReturned: true } }).expect(201);
-    expect(ret.body.data.charges).toMatchObject({ lateHours: 2, lateFeePaise: splitInclusiveGst(2 * Math.round(64_900 / 8)).netPaise, extraKm: 0 });
+      .send({ odometerKm: 150, returnedAt, helmetsReturned: 1, papersReturned: false, papersChargePaise: 400_000 }).expect(201);
+    expect(ret.body.data.charges).toMatchObject({ lateDays: 0, lateAfterCutoff: true, lateFeePaise: splitInclusiveGst(15_000).netPaise, helmetsMissing: 1, helmetsPaise: 100_000, papersPaise: 400_000, extraKm: 0 });
+  });
+
+  it('lets a rider without a phone sign on the desk device with their own password', async () => {
+    const { agent, booking } = await confirmedBooking('+919800000054', 'activa-125', window(162, 24));
+    const staff = await staffAgent('+919800000055');
+    await readyToSign(agent, staff, booking.id, 200);
+    await staff.post(`/api/v1/admin/bookings/${booking.id}/sign`).send({ acceptedTerms: true, password: 'not-it' }).expect(422);
+    expect((await staff.post(`/api/v1/admin/bookings/${booking.id}/sign`).send({ acceptedTerms: true, password: TEST_PASSWORD }).expect(200)).body.data.status).toBe('ONGOING');
+    const [h] = await sequelize.query<any>(`SELECT signed_on FROM handovers WHERE booking_id = :id AND type = 'PICKUP'`, { replacements: { id: booking.id }, type: QueryTypes.SELECT });
+    expect(h.signed_on).toBe('STAFF_DEVICE');
+  });
+
+  it('still accepts the drawn signature from app 1.1.0 once the video is confirmed', async () => {
+    const { agent, booking } = await confirmedBooking('+919800000056', 'activa-125', window(164, 24));
+    const staff = await staffAgent('+919800000057');
+    await readyToSign(agent, staff, booking.id, 300);
+    const app = { signaturePng: SIGNATURE, acceptedTerms: true, conditionConfirmed: true, emergencyContact: { name: 'Asha Rawat', phone: '+919812345670', relationship: 'Family' } };
+    await agent.post(`/api/v1/bookings/${booking.id}/start`).send(app).expect(200);
+    const [h] = await sequelize.query<any>(`SELECT signed_method FROM handovers WHERE booking_id = :id AND type = 'PICKUP'`, { replacements: { id: booking.id }, type: QueryTypes.SELECT });
+    expect(h.signed_method).toBe('APP_DRAWN');
+  });
+});
+
+describe('team', () => {
+  it('lets an admin give and take back-office access by mobile number, never to an unknown number or the last admin', async () => {
+    const admin = await adminAgent('+919800000182');
+    const staffOnly = await staffAgent('+919800000183');
+    await staffOnly.get('/api/v1/admin/team').expect(403);
+    await admin.post('/api/v1/admin/team').send({ phone: '+919800000189', role: 'staff' }).expect(404);
+
+    const person = await loginAs('+919800000184');
+    await person.get('/api/v1/admin/dashboard').expect(403);
+    const added = (await admin.post('/api/v1/admin/team').send({ phone: '+919800000184', role: 'staff' }).expect(201)).body.data;
+    expect(added).toMatchObject({ phone: '+919800000184', role: 'staff' });
+    await person.get('/api/v1/admin/dashboard').expect(200); // at once, no new login
+    expect((await admin.get('/api/v1/admin/team').expect(200)).body.data.map((m: any) => m.phone)).toContain('+919800000184');
+
+    await admin.delete(`/api/v1/admin/team/${added.id}`).expect(204);
+    await person.get('/api/v1/admin/dashboard').expect(403);
+    const me = (await admin.get('/api/v1/me').expect(200)).body.data;
+    expect((await admin.delete(`/api/v1/admin/team/${me.id}`).expect(409)).body.error.code).toBe('OWN_ROLE');
+    const audit = await sequelize.query<any>(`SELECT action FROM audit_logs WHERE entity_id = :id ORDER BY created_at`, { replacements: { id: added.id }, type: QueryTypes.SELECT });
+    expect(audit.map((a: any) => a.action)).toEqual(['team.add', 'team.remove']);
+  });
+});
+
+describe('documents before booking', () => {
+  it('holds a bike only with a licence and an ID proof on file, and not with a rejected one', async () => {
+    const agent = await loginAs('+919800000180', { documents: false });
+    const staff = await staffAgent('+919800000181');
+    const w = window(170, 24);
+    const hold = () => agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send(bookingBody('activa-125', w));
+    const none = await hold().expect(409);
+    expect(none.body.error).toMatchObject({ code: 'DOCUMENTS_REQUIRED', details: { missing: ['DL', 'ID'] } });
+
+    const upload = async (type: string, number: string) => {
+      const p = await agent.post('/api/v1/kyc/documents/presign').send({ type, contentType: 'image/jpeg' }).expect(200);
+      return (await agent.post('/api/v1/kyc/documents').send({ type, number, fileKey: p.body.data.fileKey }).expect(201)).body.data.id;
+    };
+    const dl = await upload('DL', 'UK07 20190012345');
+    expect((await hold().expect(409)).body.error.details).toEqual({ missing: ['ID'] });
+    await upload('AADHAAR', '2345 6789 4823');
+    await staff.patch(`/api/v1/admin/kyc/${dl}`).send({ status: 'REJECTED', note: 'Photo blurry' }).expect(200);
+    expect((await hold().expect(409)).body.error.details).toEqual({ missing: ['DL'] });
+    await upload('DL', 'UK07 20190012345');
+    await hold().expect(201);
   });
 });
 
@@ -393,11 +493,16 @@ describe('KYC documents', () => {
     await request(app).put(path).set('Content-Type', 'image/jpeg').send(Buffer.from('fake-jpeg')).expect(200);
     await request(app).put(path.replace(/sig=[^&]+/, 'sig=00')).set('Content-Type', 'image/jpeg').send(Buffer.from('x')).expect(403);
 
-    await agent.post('/api/v1/kyc/documents').send({ type: 'AADHAAR', number: '1234 5678 9012', fileKey: 'kyc/someone-else/x.jpg' }).expect(422);
-    const doc = await agent.post('/api/v1/kyc/documents').send({ type: 'AADHAAR', number: '1234 5678 4821', fileKey }).expect(201);
-    expect(doc.body.data).toMatchObject({ numberMasked: '••••4821', status: 'PENDING' });
-    const stored = await sequelize.query<any>(`SELECT number_masked FROM customer_documents WHERE id = :id`, { replacements: { id: doc.body.data.id }, type: QueryTypes.SELECT });
-    expect(stored[0].number_masked).toBe('••••4821');
+    await agent.post('/api/v1/kyc/documents').send({ type: 'AADHAAR', number: '2345 6789 4823', fileKey: 'kyc/someone-else/x.jpg' }).expect(422);
+    await agent.post('/api/v1/kyc/documents').send({ type: 'AADHAAR', number: '2345 6789 4824', fileKey }).expect(422); // checksum
+    const doc = await agent.post('/api/v1/kyc/documents').send({ type: 'AADHAAR', number: '2345 6789 4823', fileKey }).expect(201);
+    expect(doc.body.data).toMatchObject({ numberMasked: '••••4823', number: null, status: 'PENDING' });
+    const stored = await sequelize.query<any>(`SELECT number_masked, number FROM customer_documents WHERE id = :id`, { replacements: { id: doc.body.data.id }, type: QueryTypes.SELECT });
+    expect(stored[0]).toEqual({ number_masked: '••••4823', number: null }); // the full Aadhaar number is never stored
+
+    const dlFile = (await agent.post('/api/v1/kyc/documents/presign').send({ type: 'DL', contentType: 'image/jpeg' }).expect(200)).body.data.fileKey;
+    const dl = await agent.post('/api/v1/kyc/documents').send({ type: 'DL', number: 'UK07 20190012345', fileKey: dlFile }).expect(201);
+    expect(dl.body.data).toMatchObject({ numberMasked: '••••2345', number: 'UK0720190012345' });
 
     const staff = await staffAgent('+919800000061');
     const link = await staff.get(`/api/v1/admin/kyc/${doc.body.data.id}/file`).expect(200);
@@ -406,7 +511,7 @@ describe('KYC documents', () => {
     await staff.patch(`/api/v1/admin/kyc/${doc.body.data.id}`).send({ status: 'VERIFIED' }).expect(200);
 
     const mine = await agent.get('/api/v1/kyc/documents').expect(200);
-    expect(mine.body.data[0].status).toBe('VERIFIED');
+    expect(mine.body.data.find((d: any) => d.type === 'AADHAAR').status).toBe('VERIFIED');
     const audit = await sequelize.query<any>(`SELECT action FROM audit_logs WHERE entity_id = :id`, { replacements: { id: doc.body.data.id }, type: QueryTypes.SELECT });
     expect(audit).toEqual([{ action: 'kyc.verified' }]);
   });
@@ -574,23 +679,53 @@ const binary = (res: any, cb: (err: Error | null, body: Buffer) => void) => {
 };
 
 describe('documents as PDF', () => {
-  it('stores a signed agreement PDF at ride start and serves the invoice as PDF', async () => {
+  it('issues the rental slip from payment on, freezes it at signing, verifies its seal and serves the invoice as PDF', async () => {
     const { agent, booking } = await confirmedBooking('+919800000110', 'scram-440', window(210, 48));
     const staff = await staffAgent('+919800000111');
-    await staff.post(`/api/v1/admin/bookings/${booking.id}/handover`).send({ odometerKm: 500, photos, licenceChecked: true }).expect(201);
-    await agent.get(`/api/v1/bookings/${booking.id}/agreement`).expect(404);
-    await agent.post(`/api/v1/bookings/${booking.id}/start`).send({ signaturePng: SIGNATURE, acceptedTerms: true, conditionConfirmed: true, emergencyContact: { name: 'Asha Rawat', phone: '+919812345670', relationship: 'Family' } }).expect(200);
+    expect((await agent.get(`/api/v1/bookings/${booking.id}`)).body.data.slipNo).toBeGreaterThan(0);
 
-    const link = await agent.get(`/api/v1/bookings/${booking.id}/agreement`).expect(200);
+    const paid = await agent.get(`/api/v1/bookings/${booking.id}/slip.pdf`).buffer(true).parse(binary).expect(200);
+    expect(paid.headers['content-type']).toBe('application/pdf');
+    expect((paid.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+    await (await loginAs('+919800000112')).get(`/api/v1/bookings/${booking.id}/slip.pdf`).expect(404);
+
+    // The QR code's link: genuine for this slip, not for a changed seal.
+    const { slipService } = await import('../../src/modules/slip/slip.service');
+    const url = new URL((await slipService.build(booking.id)).staffSeal.verifyUrl);
+    const q = { st: url.searchParams.get('st')!, s: url.searchParams.get('s')! };
+    const ok = (await request(app).get(`/api/v1/slips/${booking.code}/verify`).query(q).expect(200)).body.data;
+    expect(ok).toMatchObject({ genuine: true, current: true, code: booking.code, stage: 'PAID' });
+    expect(JSON.stringify(ok)).not.toContain('+91');
+    const forged = q.s.slice(0, -2) + (q.s.endsWith('AA') ? 'BA' : 'AA');
+    expect((await request(app).get(`/api/v1/slips/${booking.code}/verify`).query({ ...q, s: forged }).expect(200)).body.data.genuine).toBe(false);
+    expect((await request(app).get(`/api/v1/slips/${booking.code}/verify`).query({ ...q, st: 'SIGNED' }).expect(200)).body.data.genuine).toBe(false);
+
+    await readyToSign(agent, staff, booking.id, 500);
+    await agent.get(`/api/v1/bookings/${booking.id}/agreement`).expect(404);
+    await agent.post(`/api/v1/bookings/${booking.id}/start`).send(sign).expect(200);
+    const link = await agent.get(`/api/v1/bookings/${booking.id}/agreement`).expect(200); // app 1.1.0
     const u = new URL(link.body.data.url);
-    expect(u.searchParams.get('key')).toBe(`agreements/${booking.id}/agreement.pdf`);
+    expect(u.searchParams.get('key')).toBe(`slips/${booking.id}/signed.pdf`);
     const file = await request(app).get(u.pathname + u.search).buffer(true).parse(binary).expect(200);
     expect((file.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+    // The paid-stage QR still checks out after signing, and says a newer slip exists.
+    expect((await request(app).get(`/api/v1/slips/${booking.code}/verify`).query(q).expect(200)).body.data).toMatchObject({ genuine: true, current: false, stage: 'SIGNED' });
 
     const inv = await agent.get(`/api/v1/bookings/${booking.id}/invoice.pdf`).buffer(true).parse(binary).expect(200);
     expect(inv.headers['content-type']).toBe('application/pdf');
     const { invoicePdf } = await import('../../src/jobs/processors/invoicePdf');
     await expect(invoicePdf({ data: { bookingId: booking.id } } as any)).resolves.toMatchObject({ invoice: expect.stringMatching(/^VR-INV-/) });
+  });
+
+  it('stores the accepted terms version and rejects an old one', async () => {
+    const agent = await loginAs('+919800000113');
+    const { booking, razorpayOrderId } = (await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send(bookingBody('activa-125', window(212, 24))).expect(201)).body.data;
+    expect((await agent.post(`/api/v1/bookings/${booking.id}/terms`).send({ termsVersion: '2020-01-01' }).expect(422)).body.error.code).toBe('VALIDATION');
+    const { TERMS_VERSION } = await import('@valleyride/shared');
+    const accepted = (await agent.post(`/api/v1/bookings/${booking.id}/terms`).send({ termsVersion: TERMS_VERSION }).expect(200)).body.data;
+    expect(accepted).toMatchObject({ termsVersion: TERMS_VERSION, termsAcceptedAt: expect.any(String) });
+    await capture(razorpayOrderId, booking.totalPaise);
+    expect((await agent.post(`/api/v1/bookings/${booking.id}/terms`).send({ termsVersion: TERMS_VERSION }).expect(409)).body.error.code).toBe('INVALID_TRANSITION');
   });
 });
 
@@ -936,16 +1071,16 @@ describe('complete booking contract regressions', () => {
   it('never allocates a bike from a different physical hub', async () => {
     const agent = await loginAs('+919800000205');
     const w = window(416, 24);
-    const first = await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send(bookingBody('hunter-350', w)).expect(201);
-    expect((await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send(bookingBody('hunter-350', w)).expect(409)).body.error.code).toBe('NO_AVAILABILITY');
+    const first = await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send(bookingBody('hunter-350', w, fixture.soloHub)).expect(201);
+    expect((await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send(bookingBody('hunter-350', w, fixture.soloHub)).expect(409)).body.error.code).toBe('NO_AVAILABILITY');
     const [v] = await sequelize.query<any>('SELECT COALESCE(v.current_location_id, v.home_location_id) AS hub FROM vehicles v JOIN bookings b ON b.vehicle_id = v.id WHERE b.id = :id', { replacements: { id: first.body.data.booking.id }, type: QueryTypes.SELECT });
-    expect(v.hub).toBe(fixture.locations[0]);
+    expect(v.hub).toBe(fixture.soloHub);
   });
 
   it('rejects a one-way trip that would strand the next reserved pickup', async () => {
     const agent = await loginAs('+919800000206');
-    await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send(bookingBody('hunter-350', window(422, 24))).expect(201);
-    const earlier = { ...bookingBody('hunter-350', window(420, 24)), returnLocationId: fixture.locations[1] };
+    await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send(bookingBody('hunter-350', window(422, 24), fixture.soloHub)).expect(201);
+    const earlier = { ...bookingBody('hunter-350', window(420, 24), fixture.soloHub), returnLocationId: fixture.locations[1] };
     expect((await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send(earlier).expect(409)).body.error.code).toBe('NO_AVAILABILITY');
   });
 
@@ -999,13 +1134,13 @@ describe('physical fleet operations', () => {
   });
 
   it('blocks relocation of a reserved unit and does not free an overdue ongoing bike', async () => {
-    const { agent, booking } = await confirmedBooking('+919800000213', 'hunter-350', window(440, 24));
+    const { agent, booking } = await confirmedBooking('+919800000213', 'hunter-350', window(440, 24), fixture.soloHub);
     const admin = await adminAgent('+919800000214');
     const [row] = await sequelize.query<any>('SELECT vehicle_id FROM bookings WHERE id = :id', { replacements: { id: booking.id }, type: QueryTypes.SELECT });
     expect((await admin.patch(`/api/v1/admin/vehicles/${row.vehicle_id}/location`).send({ locationId: fixture.locations[1], reason: 'Would break pickup' }).expect(409)).body.error.code).toBe('VEHICLE_RESERVED');
     await sequelize.query("UPDATE bookings SET status = 'ONGOING', start_at = now() - interval '2 days', end_at = now() - interval '1 day' WHERE id = :id", { replacements: { id: booking.id } });
     try {
-      const availability = (await request(app).get('/api/v1/availability').query({ ...window(444, 24), pickup: fixture.locations[0] }).expect(200)).body.data;
+      const availability = (await request(app).get('/api/v1/availability').query({ ...window(444, 24), pickup: fixture.soloHub }).expect(200)).body.data;
       expect(availability.find((r: any) => r.model_id === fixture.model['hunter-350']).free).toBe(0);
       const fleet = (await admin.get('/api/v1/admin/vehicles').expect(200)).body.data;
       expect(fleet.find((v: any) => v.id === row.vehicle_id).onRide.bookingId).toBe(booking.id);

@@ -5,6 +5,8 @@ export * from './fleet';
 export * from './guide';
 export * from './investor';
 export * from './kyc';
+export * from './checkin';
 export * from './handover';
 export * from './admin';
 export * from './payment';
+export * from './team';

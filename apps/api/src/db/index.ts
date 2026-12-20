@@ -21,6 +21,9 @@ import { RouteGuide } from './models/route-guide.model';
 import { AuditLog } from './models/audit-log.model';
 import { Review } from './models/review.model';
 import { PushToken } from './models/push-token.model';
+import { RiderProfile } from './models/rider-profile.model';
+import { BookingCheckin } from './models/booking-checkin.model';
+import { ConditionVideo } from './models/condition-video.model';
 
 // Money is BIGINT paise and stays far below 2^53, so read int8 as a JS number instead of a string.
 // NUMERIC is only used for rates, percentages and coordinates, never for money.
@@ -38,6 +41,7 @@ export const sequelize = new Sequelize(env.DATABASE_URL, {
 export const models = {
   User, Location, VehicleModel, Vehicle, VehicleDocument, MaintenanceRecord, Booking, Payment, Handover,
   CustomerDocument, PricingRule, Coupon, Investor, Investment, RepaymentSchedule, RouteGuide, AuditLog, Review, PushToken,
+  RiderProfile, BookingCheckin, ConditionVideo,
 };
 
 Object.values(models).forEach((m) => m.initModel(sequelize));
@@ -46,4 +50,5 @@ Object.values(models).forEach((m) => m.associate(models));
 export {
   User, Location, VehicleModel, Vehicle, VehicleDocument, MaintenanceRecord, Booking, Payment, Handover,
   CustomerDocument, PricingRule, Coupon, Investor, Investment, RepaymentSchedule, RouteGuide, AuditLog, Review, PushToken,
+  RiderProfile, BookingCheckin, ConditionVideo,
 };

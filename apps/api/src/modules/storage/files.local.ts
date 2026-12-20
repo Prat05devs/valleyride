@@ -1,7 +1,7 @@
 import express, { Router } from 'express';
 import { MAX_UPLOAD_BYTES } from '@valleyride/shared';
 import { AppError } from '../../utils/AppError';
-import { localRead, localWrite, verifyLocalSignature } from './s3-presign';
+import { localRead, localWrite, verifyLocalSignature } from './storage';
 
 /**
  * STORAGE_DRIVER=local: private files on the server's disk (a Docker volume in production), behind the same kind of

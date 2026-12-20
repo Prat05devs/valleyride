@@ -1,6 +1,6 @@
 import { QueryTypes, Transaction } from 'sequelize';
 import { addMinutes } from 'date-fns';
-import { sequelize, Booking, VehicleModel, Coupon, Payment } from '../../db';
+import { sequelize, Booking, VehicleModel, Coupon, Payment, CustomerDocument } from '../../db';
 import { cancellationRefund, ACTIVE_STATUSES, type CreateBookingInput } from '@valleyride/shared';
 import { pricingService } from '../pricing/pricing.service';
 import { audit, type Actor } from '../../utils/audit';
@@ -15,6 +15,24 @@ import { INVENTORY_WINDOW } from './inventory-window';
 import { assertDeskWindow } from './booking-window';
 
 const HOLD_MINUTES = 15;
+
+/**
+ * A rider books only with a driving licence and an ID proof (Aadhaar or passport) uploaded. A document waiting for
+ * review counts; one staff rejected does not, so the rider uploads a clearer photo first. Staff still check the
+ * originals at the desk.
+ */
+export async function assertDocumentsOnFile(userId: string) {
+  const docs = await CustomerDocument.findAll({ where: { userId }, attributes: ['type', 'status'], order: [['createdAt', 'DESC']] });
+  const latest = (isType: (t: string) => boolean) => docs.find((d) => isType(d.type));
+  const missing = [
+    latest((t) => t === 'DL')?.status === 'REJECTED' || !latest((t) => t === 'DL') ? 'DL' : null,
+    latest((t) => t !== 'DL')?.status === 'REJECTED' || !latest((t) => t !== 'DL') ? 'ID' : null,
+  ].filter(Boolean) as ('DL' | 'ID')[];
+  if (missing.length) {
+    const what = missing.length === 2 ? 'your driving licence and Aadhaar (or passport)' : missing[0] === 'DL' ? 'your driving licence' : 'your Aadhaar (or passport)';
+    throw new AppError(409, 'DOCUMENTS_REQUIRED', `Upload ${what} in Documents before booking. It takes a minute.`, { missing });
+  }
+}
 
 export const bookingService = {
   /** Free units per model for a window, as used by GET /availability. */
@@ -46,6 +64,7 @@ export const bookingService = {
   /** Holds one vehicle for 15 min and returns a Razorpay order to pay. */
   async create(userId: string, input: CreateBookingInput, idempotencyKey: string) {
     assertPaymentsAvailable();
+    await assertDocumentsOnFile(userId);
     const requestHash = createHash('sha256').update(JSON.stringify({
       model: input.vehicleModelId, pickup: input.pickupLocationId, returnTo: input.returnLocationId,
       start: input.startAt.toISOString(), end: input.endAt.toISOString(), coupon: input.couponCode ?? null,
@@ -159,6 +178,13 @@ export const bookingService = {
     const existingOrder = changed ? null : await this.pendingOrderId(id);
     const orderId = existingOrder ?? (await paymentService.createOrder(booking, `${id}:coupon:${Date.now()}`)).id;
     return { booking, razorpayOrderId: orderId };
+  },
+
+  /** Checkout: records the rental terms the rider accepted before paying (app 1.1.0 accepts them at signing). */
+  async acceptTerms(userId: string, id: string, termsVersion: string) {
+    const booking = await this.getOne(userId, id);
+    if (booking.status !== 'PENDING_PAYMENT') throw new AppError(409, 'INVALID_TRANSITION', 'The terms are accepted before paying.');
+    return booking.update({ termsVersion, termsAcceptedAt: new Date() });
   },
 
   async pendingOrderId(bookingId: string) {

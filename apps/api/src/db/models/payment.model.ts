@@ -11,6 +11,7 @@ export class Payment extends Model<InferAttributes<Payment>, InferCreationAttrib
   declare status: CreationOptional<PaymentStatus>;
   declare idempotencyKey: string | null;
   declare raw: unknown;
+  declare createdAt: CreationOptional<Date>;
 
   static initModel(sequelize: Sequelize) {
     Payment.init({
@@ -23,6 +24,7 @@ export class Payment extends Model<InferAttributes<Payment>, InferCreationAttrib
       status:            { type: DataTypes.STRING, allowNull: false, defaultValue: 'CREATED' },
       idempotencyKey:    { type: DataTypes.STRING(100), unique: true },
       raw:               { type: DataTypes.JSONB },
+      createdAt: DataTypes.DATE,
     }, { sequelize, tableName: 'payments', underscored: true });
   }
 

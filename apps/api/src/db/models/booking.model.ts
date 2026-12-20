@@ -30,6 +30,10 @@ export class Booking extends Model<InferAttributes<Booking>, InferCreationAttrib
   declare tierPct: CreationOptional<number>;
   declare clientRequestKey: CreationOptional<string | null>;
   declare clientRequestHash: CreationOptional<string | null>;
+  declare termsVersion: CreationOptional<string | null>;
+  declare termsAcceptedAt: CreationOptional<Date | null>;
+  declare slipNo: CreationOptional<number | null>;
+  declare createdAt: CreationOptional<Date>;
 
   toDTO(): BookingDTO {
     return {
@@ -41,6 +45,8 @@ export class Booking extends Model<InferAttributes<Booking>, InferCreationAttrib
       rentalPaise: Number(this.rentalPaise), discountPaise: Number(this.discountPaise), feesPaise: Number(this.feesPaise),
       taxPaise: Number(this.taxPaise), depositPaise: Number(this.depositPaise), totalPaise: Number(this.totalPaise),
       couponCode: this.couponCode, tierPct: Number(this.tierPct ?? 0),
+      slipNo: this.slipNo == null ? null : Number(this.slipNo), termsVersion: this.termsVersion ?? null,
+      termsAcceptedAt: this.termsAcceptedAt ? this.termsAcceptedAt.toISOString() : null,
     };
   }
 
@@ -67,6 +73,10 @@ export class Booking extends Model<InferAttributes<Booking>, InferCreationAttrib
       tierPct:          { type: DataTypes.DECIMAL(5, 2), allowNull: false, defaultValue: 0 },
       clientRequestKey: { type: DataTypes.STRING(100), allowNull: true },
       clientRequestHash: { type: DataTypes.STRING(64), allowNull: true },
+      termsVersion:     { type: DataTypes.STRING(20) },
+      termsAcceptedAt:  { type: DataTypes.DATE },
+      slipNo:           { type: DataTypes.BIGINT, unique: true },
+      createdAt:        DataTypes.DATE,
     }, { sequelize, tableName: 'bookings', underscored: true });
   }
 

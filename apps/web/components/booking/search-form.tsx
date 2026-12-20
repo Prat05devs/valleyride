@@ -22,12 +22,18 @@ export function SearchForm({ locations, initial, variant = 'hero' }: { locations
     <form aria-label={hero ? 'Find your ride' : 'Change search'}
       onSubmit={(e) => { e.preventDefault(); if (!windowError(v.from, v.to) && v.pickup) router.push(`/book?${searchQuery(v)}`); }}
       className={cn('grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))]', hero ? 'glass gap-2.5 rounded-hero p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]' : 'gap-2 rounded-hero bg-surface p-2')}>
-      <label className={cell}>Pickup location
-        <select className={control} value={v.pickup} onChange={(e) => setV({ ...v, pickup: e.target.value, returnTo: v.returnTo === e.target.value ? '' : v.returnTo })}>
-          {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </select>
-      </label>
-      {/* With a single pickup point the bike always comes back to it, so there is nothing to choose. */}
+      {/* Valley Ride runs from one point (Dorm Hub): show it, don't offer a choice. A dropdown appears only if more open. */}
+      {locations.length > 1 ? (
+        <label className={cell}>Pickup location
+          <select className={control} value={v.pickup} onChange={(e) => setV({ ...v, pickup: e.target.value, returnTo: v.returnTo === e.target.value ? '' : v.returnTo })}>
+            {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select>
+        </label>
+      ) : (
+        <div className={cell}>Pick up and return
+          <span className={cn(control, 'flex items-center')}>{locations[0]?.name.replace(/^Dehradun · /, '') ?? 'Dorm Hub'}, Dehradun</span>
+        </div>
+      )}
       {locations.length > 1 && (
         <label className={cell}>Return location
           <select className={control} value={v.returnTo} onChange={(e) => setV({ ...v, returnTo: e.target.value })}>

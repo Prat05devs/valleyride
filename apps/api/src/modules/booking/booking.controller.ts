@@ -44,5 +44,8 @@ export async function applyCoupon(req: Request, res: Response) {
   const r = await bookingService.applyCoupon(req.user!.id, String(req.params.id), req.body.code ?? null);
   res.json({ data: { booking: { ...r.booking.toDTO(), pendingOrderId: r.razorpayOrderId }, razorpayOrderId: r.razorpayOrderId } });
 }
+export async function acceptTerms(req: Request, res: Response) {
+  res.json({ data: (await bookingService.acceptTerms(req.user!.id, String(req.params.id), req.body.termsVersion)).toDTO() });
+}
 export async function myPayments(req: Request, res: Response) { res.json({ data: await accountService.payments(req.user!.id) }); }
 export async function myNotifications(req: Request, res: Response) { res.json({ data: await accountService.notifications(req.user!.id) }); }

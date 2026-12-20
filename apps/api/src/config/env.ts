@@ -29,7 +29,7 @@ const schema = z.object({
   CAPITAL_PORTAL_ENABLED: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   AWS_REGION: z.string().default('ap-south-1'),
   /**
-   * Private files (KYC, handover photos, agreements, invoices). `local` keeps them in apps/api/.uploads, which in
+   * Private files (KYC, handover photos, rental slips, invoices). `local` keeps them in apps/api/.uploads, which in
    * production is a Docker volume on the server; `s3` uses S3_BUCKET_PRIVATE.
    */
   STORAGE_DRIVER: z.enum(['s3', 'local']).default('local'),
@@ -38,6 +38,13 @@ const schema = z.object({
   TZ_DISPLAY: z.string().default('Asia/Kolkata'),
   /** e.g. .valleyride.in, so cookies set by api.valleyride.in reach the Next.js middleware on valleyride.in. */
   COOKIE_DOMAIN: z.string().optional(),
+  /** The website, for links printed on documents (the rental slip's QR code). */
+  SITE_URL: z.string().url().default('https://valleyride.in'),
+  /**
+   * Ed25519 seed (32 bytes, base64) for the "Digitally signed by Admin – Valley Ride" seal on rental slips:
+   * openssl rand -base64 32. Without it the seal key is derived from JWT_ACCESS_SECRET, so it still survives restarts.
+   */
+  SLIP_SIGNING_KEY: z.string().optional(),
 });
 
 const parsed = schema.safeParse(process.env);

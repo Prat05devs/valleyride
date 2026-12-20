@@ -2,7 +2,9 @@
 
 import { DOCUMENT_LABEL, type CustomerDocumentDTO, type PresignedUpload } from '@valleyride/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useState } from 'react';
 import { Icon } from '@/components/brand/icon';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,10 +16,22 @@ type DocType = 'DL' | 'AADHAAR' | 'PASSPORT';
 const ACCEPT = ['image/jpeg', 'image/png', 'image/heic', 'application/pdf'];
 
 export default function DocumentsPage() {
+  return <Suspense><Documents /></Suspense>;
+}
+
+/** Licence and ID proof. Both are needed before booking; `?next=` brings the rider back to the trip they were booking. */
+function Documents() {
   const { data, isError, isLoading, refetch } = useQuery({ queryKey: ['kyc'], queryFn: () => api.get<CustomerDocumentDTO[]>('/kyc/documents') });
+  const raw = useSearchParams().get('next');
+  const next = raw && raw.startsWith('/') && !raw.startsWith('//') ? raw : null;
+  const usable = (d?: CustomerDocumentDTO) => !!d && d.status !== 'REJECTED';
+  const ready = usable(data?.find((d) => d.type === 'DL')) && usable(data?.find((d) => d.type !== 'DL'));
   return (
     <>
-      <div><h1 className="m-0 text-[40px] font-normal tracking-[-0.6px]">Documents</h1><p className="mt-1.5 text-[17px] text-muted">We check these before your first pickup. Bring the originals too.</p></div>
+      <div><h1 className="m-0 text-[40px] font-normal tracking-[-0.6px]">Documents</h1><p className="mt-1.5 text-[17px] text-muted">Your driving licence and Aadhaar (or passport) are needed before you book. We check them, and staff see the originals at pickup.</p></div>
+      {next && data && (ready
+        ? <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-ink px-[22px] py-[18px] text-[17px] text-surface"><span className="flex items-center gap-2.5"><Icon name="check" />Both documents are in. You can book now.</span><Link href={next} className="inline-flex h-12 items-center rounded-full bg-surface px-6 text-ink">Continue booking</Link></div>
+        : <div role="status" className="rounded-card bg-orange-tint px-[22px] py-[18px] text-[17px] text-orange-ink">Add your driving licence and an ID proof to continue your booking. Photos of the front are enough.</div>)}
       {isError && <p role="alert">Could not check your documents. <button type="button" className="underline" onClick={() => void refetch()}>Try again</button></p>}
       {isLoading && <p role="status">Loading documents…</p>}
       {data && <div className="grid grid-cols-[repeat(auto-fit,minmax(min(340px,100%),1fr))] gap-4">

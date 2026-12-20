@@ -1,6 +1,6 @@
 'use client';
 
-import type { BookingDTO, ReturnCharges } from '@valleyride/shared';
+import type { BookingDTO, ReturnCharges, SignedOn, SignMethod, VehiclePaper } from '@valleyride/shared';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api-client';
 
@@ -27,12 +27,16 @@ export interface FleetVehicle {
 
 export interface AdminBooking extends BookingDTO {
   customer: { id: string; name: string | null; phone: string; email: string | null };
-  vehicle: { id: string; registrationNo: string; odometerKm: number };
+  vehicle: { id: string; registrationNo: string; odometerKm: number; colour: string | null };
   model: { slug: string; name: string; extraKmPaise: number; pricePerDayPaise: number };
   pickupLocation: string | null; returnLocation: string | null;
   documents: { id: string; type: string; numberMasked: string; status: string }[];
   payments: { id: string; kind: string; status: string; amountPaise: number; providerOrderId: string | null; providerPaymentId: string | null; at: string }[];
-  handovers: { type: 'PICKUP' | 'RETURN'; odometerKm: number; fuelLevel: number | null; photos: number; damageNotes: string | null; signedAt: string | null; charges: ReturnCharges | null; emergencyContact: { name: string; phone: string; relationship: string } | null; at: string }[];
+  handovers: {
+    type: 'PICKUP' | 'RETURN'; odometerKm: number; fuelLevel: number | null; helmets: number | null; papers: VehiclePaper[]; papersReturned: boolean | null;
+    photos: number; damageNotes: string | null; signedAt: string | null; signedMethod: SignMethod | null; signedOn: SignedOn | null;
+    charges: ReturnCharges | null; at: string;
+  }[];
   activity: { text: string; by: string; at: string }[];
 }
 

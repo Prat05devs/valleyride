@@ -26,7 +26,7 @@ export function AdminSidebar() {
     ] },
     ...(admin ? [{ title: 'Money', items: [
       { href: '/admin/finance', label: 'Finance' }, { href: '/admin/pricing', label: 'Pricing' }, { href: '/admin/marketing', label: 'Coupons' }, { href: '/admin/investors', label: 'Investors' },
-    ] }] : []),
+    ] }, { title: 'Settings', items: [{ href: '/admin/team', label: 'Team' }] }] : []),
   ];
   return (
     <nav aria-label="Admin" className="flex w-full flex-col gap-[18px] rounded-sheet bg-dark px-3.5 py-[22px] text-surface">

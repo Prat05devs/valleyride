@@ -26,6 +26,7 @@ COPY --from=builder /repo/apps/api/src/db/migrations ./src/db/migrations
 COPY --from=builder /repo/apps/api/src/db/seeders ./src/db/seeders
 COPY --from=builder /repo/apps/api/src/db/content ./src/db/content
 COPY --from=builder /repo/apps/api/public ./public
+COPY --from=builder /repo/apps/api/assets ./assets
 # Private uploads; production mounts a named volume here, which Docker seeds with this owner.
 RUN mkdir -p /app/.uploads && chown node:node /app/.uploads
 USER node

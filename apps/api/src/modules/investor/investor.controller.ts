@@ -1,8 +1,7 @@
 import type { Request, Response } from 'express';
 import { investorService } from './investor.service';
 import { statementPdf } from './statement-pdf';
-import { originOf } from '../kyc/kyc.controller';
-import { newFileKey, presignGet, presignPut } from '../kyc/s3-presign';
+import { newFileKey, originOf, presignGet, presignPut } from '../storage/storage';
 
 const actor = (req: Request) => ({ id: req.user!.id, ip: req.ip ?? null });
 

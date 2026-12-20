@@ -1,6 +1,7 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
+import { PAPER_LABEL, STAY_LABEL, type CheckinDTO } from '@valleyride/shared';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { use, useState } from 'react';
 import { KV, Panel } from '@/components/admin/ui';
@@ -8,7 +9,7 @@ import { Icon } from '@/components/brand/icon';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { docLabel, useAdminBooking } from '@/lib/admin';
-import { api, ApiError } from '@/lib/api-client';
+import { api, API_URL, ApiError } from '@/lib/api-client';
 import { newIdempotencyKey } from '@/lib/hold';
 import { shortName } from '@/lib/bikes';
 import { formatDateTime, formatMinus, formatPaise } from '@/lib/format';
@@ -24,11 +25,14 @@ export default function AdminBookingPage({ params }: { params: Promise<{ id: str
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [key] = useState(newIdempotencyKey);
+  const checkin = useQuery({ queryKey: ['checkin', id], queryFn: () => api.get<CheckinDTO>(`/bookings/${id}/checkin`), enabled: !!b && b.status !== 'PENDING_PAYMENT' && b.status !== 'EXPIRED' });
   if (!b) return <Panel>Loading…</Panel>;
   const dl = b.documents.find((d) => d.type === 'DL');
   const idDoc = b.documents.find((d) => d.type !== 'DL');
   const pickup = b.handovers.find((h) => h.type === 'PICKUP');
   const ret = b.handovers.find((h) => h.type === 'RETURN');
+  const ci = checkin.data?.details;
+  const hasSlip = !['PENDING_PAYMENT', 'EXPIRED'].includes(b.status) && b.payments.some((p) => p.kind === 'RENTAL' && p.status !== 'FAILED' && p.status !== 'CREATED');
   const docText = (d?: { status: string }) => (!d ? 'Not uploaded' : d.status === 'VERIFIED' ? 'Verified' : d.status === 'PENDING' ? 'Waiting for review' : 'New photo requested');
 
   async function cancel() {
@@ -45,6 +49,7 @@ export default function AdminBookingPage({ params }: { params: Promise<{ id: str
         <div className="flex flex-wrap gap-2">
           {b.status === 'CONFIRMED' && <Link href={`/admin/handover/${b.id}`} className="inline-flex h-[50px] items-center rounded-full bg-ink px-[22px] text-[15px] text-surface">{pickup ? 'Continue pickup handover' : 'Start pickup handover'}</Link>}
           {b.status === 'ONGOING' && <Link href={`/admin/returns/${b.id}`} className="inline-flex h-[50px] items-center rounded-full bg-ink px-[22px] text-[15px] text-surface">Start return</Link>}
+          {hasSlip && <a href={`${API_URL}/api/v1/bookings/${b.id}/slip.pdf`} target="_blank" rel="noreferrer" className="inline-flex h-[50px] items-center gap-2 rounded-full bg-surface px-[22px] text-[15px]"><Icon name="doc" size={18} />Print slip</a>}
           {(b.status === 'CONFIRMED' || b.status === 'PENDING_PAYMENT') && <Button variant="secondary" onClick={() => setCancelling(true)}>Cancel booking</Button>}
         </div>
       </div>
@@ -61,7 +66,8 @@ export default function AdminBookingPage({ params }: { params: Promise<{ id: str
           <KV k="Name" v={b.customer.name ?? '—'} /><KV k="Phone" v={<a href={`tel:${b.customer.phone}`} className="underline">{b.customer.phone}</a>} />
           <KV k="Driving licence" v={docText(dl)} tone={dl?.status === 'VERIFIED' ? undefined : 'orange'} />
           <KV k={idDoc ? `ID proof · ${docLabel[idDoc.type]}` : 'ID proof'} v={docText(idDoc)} tone={idDoc?.status === 'VERIFIED' ? undefined : 'orange'} />
-          <KV k="Emergency contact" v={pickup?.emergencyContact ? `${pickup.emergencyContact.name} · ${pickup.emergencyContact.phone} (${pickup.emergencyContact.relationship})` : 'Added at pickup'} />
+          <KV k="Check-in" v={ci ? (ci.completedVia === 'STAFF' ? 'Filled in at the desk' : 'Done by the rider') : 'Not yet'} tone={ci ? undefined : 'orange'} />
+          {ci && <KV k="Emergency contact" v={`${ci.emergencyContact.name} · ${ci.emergencyContact.phone} (${ci.emergencyContact.relationship})`} />}
           <Link href="/admin/customers" className="text-sm text-muted underline">Review documents</Link>
         </Panel>
         <Panel title="Booking">
@@ -70,7 +76,11 @@ export default function AdminBookingPage({ params }: { params: Promise<{ id: str
           <KV k="Return" v={`${formatDateTime(b.endAt)} · ${b.returnLocation ?? ''}`} />
           <KV k="Billable" v={`${b.billableDays} ${b.billableDays === 1 ? 'day' : 'days'} · ${b.kmIncluded} km`} />
           <KV k="Coupon" v={b.couponCode ?? 'None'} />
-          {pickup && <KV k="Odometer at pickup" v={`${pickup.odometerKm.toLocaleString('en-IN')} km`} />}
+          {ci && <KV k="Staying at" v={`${STAY_LABEL[ci.stay.type]}${ci.stay.type === 'DORM_HUB' ? `, room ${ci.stay.roomNo}` : ` · ${ci.stay.name}`}`} />}
+          {ci && <KV k="Going to" v={ci.destination} />}
+          {pickup && <KV k="Odometer at pickup" v={`${pickup.odometerKm.toLocaleString('en-IN')} km · ${pickup.helmets ?? 0} helmet(s)`} />}
+          {pickup && <KV k="Papers given" v={pickup.papers.length ? pickup.papers.map((x) => PAPER_LABEL[x]).join(', ') : 'None'} />}
+          {pickup?.signedAt && <KV k="Slip signed" v={`${formatDateTime(pickup.signedAt)} · ${pickup.signedMethod === 'APP_DRAWN' ? 'drawn in the app' : pickup.signedOn === 'STAFF_DEVICE' ? 'password, desk device' : 'password, own phone'}`} />}
           {ret && <KV k="Odometer at return" v={`${ret.odometerKm.toLocaleString('en-IN')} km`} />}
         </Panel>
         <Panel title="Money">

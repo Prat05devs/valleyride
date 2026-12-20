@@ -2,7 +2,7 @@ import type { Job } from 'bullmq';
 import { Booking } from '../../db';
 import { invoiceFor } from '../../modules/booking/booking.invoice';
 import { invoicePdf as render } from '../../modules/booking/invoice-pdf';
-import { presignGet, putObject } from '../../modules/kyc/s3-presign';
+import { presignGet, putObject } from '../../modules/storage/storage';
 import { notifyUser } from '../../modules/notification/notify';
 import { bookingConfirmedMessage } from '../../modules/notification/templates';
 import { env } from '../../config/env';

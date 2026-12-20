@@ -7,7 +7,8 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { api, ApiError } from '@/lib/api-client';
 import { BIKE_COPY, brandOf, shortName } from '@/lib/bikes';
-import { formatMinus, formatPaise } from '@/lib/format';
+import { formatPaise } from '@/lib/format';
+import { linesFromQuote, PriceSummary } from './price-summary';
 import { holdBike } from '@/lib/hold';
 import { defaultWindow, istInputToIso, offerReturn, windowError } from '@/lib/when';
 import { SUPPORT_PHONE } from '@/lib/legal';
@@ -69,22 +70,19 @@ export function BookPanel({ model, locations }: { model: VehicleModelDTO; locati
       <div className="grid grid-cols-2 gap-2.5">
         <label className={cell}>Pickup<input type="datetime-local" step={1800} className={control} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className={cell}>Return<input type="datetime-local" step={1800} min={from} className={control} value={to} onChange={(e) => setTo(e.target.value)} /></label>
-        <label className={`${cell} col-span-2`}>Pickup and return
-          <select className={`${control} text-base`} value={pickup} onChange={(e) => setPickup(e.target.value)}>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
-        </label>
+        {locations.length > 1 ? (
+          <label className={`${cell} col-span-2`}>Pickup and return
+            <select className={`${control} text-base`} value={pickup} onChange={(e) => setPickup(e.target.value)}>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
+          </label>
+        ) : (
+          <div className={`${cell} col-span-2`}>Pickup and return
+            <span className={`${control} text-base`}>{locations[0]?.name.replace(/^Dehradun · /, '') ?? 'Dorm Hub'}, Dehradun</span>
+          </div>
+        )}
       </div>
       {!valid ? <Notice>{dateError}</Notice>
         : free.data && <Notice>{units === 0 ? 'Fully booked on these dates' : `${units} free on your dates`}{q && q.tierPct > 0 ? ` · ${q.tierPct}% long-rental discount` : ''}</Notice>}
-      {q && (
-        <div className="flex flex-col gap-2.5 text-base">
-          <Row label={`${q.days} ${q.days === 1 ? 'day' : 'days'} × ${formatPaise(q.pricePerDayInclGstPaise)}`} value={formatPaise(q.rentalInclGstPaise, true)} />
-          {q.discountInclGstPaise > 0 && <Row label="Long-rental discount" value={formatMinus(q.discountInclGstPaise)} />}
-          <Row label="Rental total · incl. GST" value={formatPaise(q.totalPaise, true)} /><p className="m-0 text-sm text-muted">Includes {formatPaise(q.taxPaise, true)} GST (18%).</p>
-          <Row label="Refundable deposit" value={formatPaise(q.depositPaise, true)} />
-          <div className="h-px bg-line" />
-          <div className="flex items-baseline justify-between"><span className="text-lg">Pay now</span><span className="text-[26px] font-medium">{formatPaise(q.payNowPaise, true)}</span></div>
-        </div>
-      )}
+      {q && <PriceSummary p={linesFromQuote(q)} />}
       {error && <p role="alert" className="text-sm text-orange-ink">{error}</p>}
       {(quote.isError || free.isError) && <div role="alert" className="text-sm text-orange-ink">Could not check the price or availability. <button type="button" className="underline" onClick={() => { void quote.refetch(); void free.refetch(); }}>Try again</button></div>}
       {(quote.isFetching || free.isFetching) && <p role="status" className="m-0 text-sm text-muted">Checking price and availability…</p>}
@@ -98,7 +96,6 @@ export function BookPanel({ model, locations }: { model: VehicleModelDTO; locati
   );
 }
 
-const Row = ({ label, value }: { label: string; value: string }) => <div className="flex justify-between gap-3"><span>{label}</span><span>{value}</span></div>;
 const Notice = ({ children }: { children: React.ReactNode }) => (
   <div className="flex items-center gap-2.5 rounded-[20px] bg-orange-tint px-4 py-3 text-sm text-orange-ink"><span className="h-2 w-2 shrink-0 rounded-full bg-orange" />{children}</div>
 );

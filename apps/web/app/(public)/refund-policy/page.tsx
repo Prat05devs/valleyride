@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
-import { FULL_REFUND_HOURS, LATE_REFUND_PCT } from '@valleyride/shared';
+import { FULL_REFUND_HOURS, LATE_REFUND_PCT, SLIP_RULES, slipClock } from '@valleyride/shared';
 import { LegalPage, List, Section } from '@/components/legal/legal-page';
+import { formatPaise } from '@/lib/format';
 
 export const metadata: Metadata = pageMetadata({
   title: 'Cancellation and refund policy',
@@ -40,10 +41,12 @@ export default function RefundPolicyPage() {
         <p>We inspect the vehicle when you return it. The following are deducted from the deposit, and the rest is refunded:</p>
         <List items={[
           'kilometres beyond the allowance included in your booking, at the per-km rate shown for that bike;',
-          'late return, at one eighth of the day price for each started hour past your end time;',
-          'the cost of repairing damage found at inspection that was not noted at pickup.',
+          `late return: free until ${slipClock(SLIP_RULES.lateFeeAfter)} on your return day, ${formatPaise(SLIP_RULES.lateFeePaise)} after that, and the day price for each later day;`,
+          `${formatPaise(SLIP_RULES.helmetMissingPaise)} for each helmet not returned;`,
+          'if the vehicle papers handed to you are not returned, an amount we decide at return based on the cost of replacing them;',
+          'the cost of repairing damage found at inspection that was not noted at pickup or visible in your pickup video.',
         ]} />
-        <p>These amounts include GST, and you receive an itemised invoice. If the charges are more than the deposit, the difference is payable before we close the booking.</p>
+        <p>Kilometre and late-return charges include GST. You receive an itemised invoice. If the charges are more than the deposit, the difference is payable before we close the booking.</p>
       </Section>
 
       <Section title="How long refunds take">

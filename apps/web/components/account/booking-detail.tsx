@@ -1,6 +1,6 @@
 'use client';
 
-import { formatOpenHours, type BookingDTO, type CancellationRefund, type CustomerDocumentDTO, type HandoverDTO, type Quote } from '@valleyride/shared';
+import { describeLate, formatOpenHours, type BookingDTO, type CancellationRefund, type Quote } from '@valleyride/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -19,8 +19,10 @@ import { useMe } from '@/lib/use-me';
 import { cn } from '@/lib/utils';
 import { istInputToIso, isoToIstInput } from '@/lib/when';
 import { DESK_PHONE } from '@/lib/legal';
+import { API_URL } from '@/lib/api-client';
+import type { HandoverView } from '@/lib/pickup';
+import { linesFromBooking, PriceSummary } from '@/components/booking/price-summary';
 
-interface HandoverView { registrationNo: string | null; pickup: HandoverDTO | null; return: HandoverDTO | null }
 const DESK = DESK_PHONE;
 
 export function BookingDetail({ id }: { id: string }) {
@@ -29,15 +31,17 @@ export function BookingDetail({ id }: { id: string }) {
   const { data: me } = useMe();
   const { model, location } = useCatalog();
   const [extending, setExtending] = useState<'confirming' | null>(null);
-  const [agreementError, setAgreementError] = useState<string | null>(null);
   const booking = useQuery({
     queryKey: ['booking', id], queryFn: () => api.get<BookingDTO>(`/bookings/${id}`),
     refetchInterval: (q) => (extending || q.state.data?.status === 'COMPLETED' ? 3000 : false),
   });
   const b = booking.data;
   const live = !!b && !['PENDING_PAYMENT', 'EXPIRED', 'CANCELLED'].includes(b.status);
-  const handover = useQuery({ queryKey: ['handover', id], enabled: live, queryFn: () => api.get<HandoverView>(`/bookings/${id}/handover`) });
-  const docs = useQuery({ queryKey: ['kyc'], queryFn: () => api.get<CustomerDocumentDTO[]>('/kyc/documents') });
+  // While the bike is being handed over the desk may save the readings any minute: poll so "check and sign" appears.
+  const handover = useQuery({
+    queryKey: ['handover', id], enabled: live, queryFn: () => api.get<HandoverView>(`/bookings/${id}/handover`),
+    refetchInterval: (q) => (b?.status === 'CONFIRMED' && q.state.data?.readiness.checkin === 'DONE' ? 8000 : false),
+  });
 
   const onExtended = useCallback(() => { setExtending(null); qc.invalidateQueries({ queryKey: ['handover', id] }); }, [qc, id]);
 
@@ -51,15 +55,15 @@ export function BookingDetail({ id }: { id: string }) {
   const closed = b.status === 'CANCELLED' || b.status === 'EXPIRED';
   const r = handover.data?.return;
   const c = r?.charges;
-  const dl = docs.data?.find((d) => d.type === 'DL');
-  const idDoc = docs.data?.find((d) => d.type !== 'DL');
+  const ready = handover.data?.readiness;
 
   return (
     <div className="flex flex-col gap-5">
       <Link href="/account/bookings" className="inline-flex h-11 items-center gap-2 self-start text-[15px]"><Icon name="back" size={18} />My bookings</Link>
       {justBooked && b.status === 'CONFIRMED' && (
-        <div className="flex items-center gap-3 rounded-card bg-ink p-5 text-surface"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-orange text-ink"><Icon name="check" strokeWidth={2} /></span>
-          <span><span className="block text-xl">You&apos;re booked</span><span className="text-sm text-white/80">Bring your original driving licence and ID to pickup.</span></span></div>
+        <div className="flex flex-wrap items-center gap-3 rounded-card bg-ink p-5 text-surface"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-orange text-ink"><Icon name="check" strokeWidth={2} /></span>
+          <span className="flex-1"><span className="block text-xl">You&apos;re booked</span><span className="text-sm text-white/80">Your rental slip is ready. Check in now (2 minutes) so pickup is quick.</span></span>
+          {ready?.checkin !== 'DONE' && <Link href={`/account/bookings/${b.id}/check-in`} className="inline-flex h-12 items-center rounded-full bg-orange px-5 text-ink">Check in now</Link>}</div>
       )}
       <div className="flex flex-wrap items-center gap-4">
         <h1 className="m-0 text-[44px] font-normal tracking-[1px]">{b.code}</h1>
@@ -83,26 +87,20 @@ export function BookingDetail({ id }: { id: string }) {
 
           {!closed && step > 0 && <Progress step={step} />}
 
-          {b.status === 'CONFIRMED' && (
-            <section className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-3.5 rounded-sheet bg-surface p-7">
-              <h2 className="col-span-full m-0 text-2xl font-normal">Before pickup</h2>
-              <DocTile label="Driving licence" d={dl} />
-              <DocTile label="ID proof" d={idDoc} />
-              <div className="flex items-center gap-3 rounded-[22px] bg-field p-4">{handover.data?.pickup ? 'Sign the agreement in the app at the desk' : 'Sign the agreement at pickup'}</div>
-              <div className="flex items-center gap-3 rounded-[22px] bg-field p-4">Pre-ride photos taken by staff</div>
-            </section>
-          )}
+          {b.status === 'CONFIRMED' && ready && <PickupSteps bookingId={b.id} ready={ready} />}
 
           {(b.status === 'COMPLETED' || b.status === 'DEPOSIT_SETTLED') && r && c && (
             <section className="flex flex-col gap-4 rounded-sheet bg-surface p-7">
               <h2 className="m-0 text-2xl font-normal">Ride complete</h2>
               <div className="grid grid-cols-2 gap-4 rounded-card bg-dark p-6 text-surface">
                 <div><div className="text-[32px] font-medium">{c.kmRidden} km</div><div className="text-sm text-white/80">ridden in {b.billableDays} {b.billableDays === 1 ? 'day' : 'days'}</div></div>
-                <div><div className="text-[32px] font-medium">{formatTime(r.at)}</div><div className="text-sm text-white/80">returned, {c.lateHours ? `${c.lateHours} h late` : 'on time'}</div></div>
+                <div><div className="text-[32px] font-medium">{formatTime(r.at)}</div><div className="text-sm text-white/80">returned, {describeLate(c) ?? 'on time'}</div></div>
               </div>
               <Line label="Deposit held" value={formatPaise(b.depositPaise, true)} />
               <Line label={`Extra km${c.extraKm ? ` · ${c.extraKm} km, incl. GST` : ''}`} value={formatMinus(c.extraKmPaise + c.extraKmTaxPaise)} />
-              <Line label={`Late return${c.lateHours ? ` · ${c.lateHours} h, incl. GST` : ''}`} value={formatMinus(c.lateFeePaise + c.lateFeeTaxPaise)} />
+              <Line label={`Late return${c.lateFeePaise ? ` · ${describeLate(c)}, incl. GST` : ''}`} value={formatMinus(c.lateFeePaise + c.lateFeeTaxPaise)} />
+              {c.helmetsPaise > 0 && <Line label={`Helmet${c.helmetsMissing > 1 ? `s × ${c.helmetsMissing}` : ''} not returned`} value={formatMinus(c.helmetsPaise)} />}
+              {c.papersPaise > 0 && <Line label="Vehicle papers not returned" value={formatMinus(c.papersPaise)} />}
               {c.damagePaise > 0 && <Line label="Damage" value={formatMinus(c.damagePaise)} />}
               <div className="h-px bg-line" />
               <div className="flex items-baseline justify-between"><span className="text-lg">{b.status === 'DEPOSIT_SETTLED' ? 'Refunded to you' : 'Refunding to you'}</span><span className="text-2xl font-medium">{formatPaise(c.refundPaise, true)}</span></div>
@@ -130,24 +128,9 @@ export function BookingDetail({ id }: { id: string }) {
           {!closed && b.status !== 'PENDING_PAYMENT' && (
             <section className="flex flex-col gap-3 rounded-sheet bg-surface p-7 text-base">
               <h2 className="m-0 mb-1 text-2xl font-normal">Payment</h2>
-              <Line label="Rental total" value={formatPaise(b.totalPaise - b.depositPaise, true)} />
-              <Line label="Deposit held" value={formatPaise(b.depositPaise, true)} />
-              <div className="h-px bg-line" />
-              <Line label="Paid" value={formatPaise(b.totalPaise, true)} strong />
-              <Link href={`/account/bookings/${b.id}/invoice`} className="mt-1.5 flex h-[50px] items-center justify-center gap-2 rounded-full bg-field text-[15px]"><Icon name="download" size={18} />{b.status === 'COMPLETED' || b.status === 'DEPOSIT_SETTLED' ? 'Final invoice' : 'Invoice'}</Link>
-              {handover.data?.pickup?.signedAt && (
-                <button type="button" onClick={async () => {
-                  setAgreementError(null);
-                  const tab = window.open('about:blank', '_blank');
-                  if (tab) tab.opener = null;
-                  try {
-                    const r = await api.get<{ url: string }>(`/bookings/${b.id}/agreement`);
-                    if (tab) tab.location.replace(r.url); else window.location.assign(r.url);
-                  } catch { tab?.close(); setAgreementError('Could not open the signed agreement. Please try again.'); }
-                }}
-                  className="flex h-[50px] items-center justify-center gap-2 rounded-full bg-field text-[15px]"><Icon name="doc" size={18} />Signed agreement</button>
-              )}
-              {agreementError && <p role="alert" className="text-sm text-orange-ink">{agreementError}</p>}
+              {m && <PriceSummary p={linesFromBooking(b, m.pricePerDayPaise)} paid />}
+              <a href={`${API_URL}/api/v1/bookings/${b.id}/slip.pdf`} className="mt-1.5 flex h-[50px] items-center justify-center gap-2 rounded-full bg-ink text-[15px] text-surface"><Icon name="doc" size={18} />Rental slip (PDF)</a>
+              <Link href={`/account/bookings/${b.id}/invoice`} className="flex h-[50px] items-center justify-center gap-2 rounded-full bg-field text-[15px]"><Icon name="download" size={18} />{b.status === 'COMPLETED' || b.status === 'DEPOSIT_SETTLED' ? 'Final invoice' : 'Invoice'}</Link>
             </section>
           )}
           {b.status === 'PENDING_PAYMENT' && <Link href={`/checkout/${b.id}`} className="flex h-14 items-center justify-center rounded-full bg-ink text-surface">Finish paying</Link>}
@@ -270,11 +253,25 @@ function Progress({ step }: { step: number }) {
   );
 }
 
-function DocTile({ label, d }: { label: string; d?: CustomerDocumentDTO }) {
-  if (d?.status === 'VERIFIED') return <div className="flex items-center gap-3 rounded-[22px] bg-field p-4"><Icon name="check" />{label} verified</div>;
+/** Before pickup: check-in, documents, then (at the desk) the condition video and the signature on the pickup page. */
+function PickupSteps({ bookingId, ready }: { bookingId: string; ready: NonNullable<HandoverView['readiness']> }) {
+  const atDesk = ready.handover === 'RECORDED';
+  const steps = [
+    { done: ready.checkin === 'DONE', title: 'Check in online', text: 'Address, stay, trip and emergency contact (2 minutes).', href: `/account/bookings/${bookingId}/check-in`, cta: ready.checkin === 'DONE' ? 'Edit' : 'Check in now' },
+    { done: ready.documents !== 'MISSING', title: 'Driving licence and ID', text: ready.documents === 'VERIFIED' ? 'Verified.' : ready.documents === 'ON_FILE' ? 'Uploaded; bring the originals to the desk.' : 'Upload a photo of each, and bring the originals.', href: '/account/documents', cta: ready.documents === 'MISSING' ? 'Upload' : 'View' },
+    { done: ready.signature === 'SIGNED', title: 'At the Dorm Hub desk', text: atDesk ? 'Your bike is ready: send the condition video on WhatsApp, then sign your rental slip.' : 'We check your originals and hand over the bike. Then you send a short video of it on WhatsApp and sign here.', href: atDesk ? `/account/bookings/${bookingId}/pickup` : undefined, cta: 'Check and sign' },
+  ];
   return (
-    <Link href="/account/documents" className="flex items-center gap-3 rounded-[22px] bg-orange-tint p-4 text-orange-ink"><span className="h-2.5 w-2.5 rounded-full bg-orange" />
-      {label} {!d ? '· add before pickup' : d.status === 'PENDING' ? 'in review' : 'needs a new photo'}</Link>
+    <section className="flex flex-col gap-3 rounded-sheet bg-surface p-7">
+      <h2 className="m-0 text-2xl font-normal">Before pickup</h2>
+      {steps.map((s, i) => (
+        <div key={s.title} className={cn('flex flex-wrap items-center gap-3 rounded-[22px] p-4', s.done ? 'bg-field' : i === 2 && atDesk ? 'bg-ink text-surface' : 'bg-orange-tint text-orange-ink')}>
+          {s.done ? <Icon name="check" /> : <span className="flex h-7 w-7 items-center justify-center rounded-full border border-current text-sm">{i + 1}</span>}
+          <span className="min-w-0 flex-1"><span className="block text-[17px]">{s.title}</span><span className={cn('text-sm', i === 2 && atDesk && !s.done ? 'text-white/80' : 'text-muted')}>{s.text}</span></span>
+          {s.href && !(i === 2 && s.done) && <Link href={s.href} className={cn('inline-flex h-11 items-center rounded-full px-[18px] text-[15px]', i === 2 && atDesk ? 'bg-orange text-ink' : 'bg-surface text-ink')}>{s.cta}</Link>}
+        </div>
+      ))}
+    </section>
   );
 }
 

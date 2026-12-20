@@ -8,7 +8,7 @@ export const newIdempotencyKey = () => `w-${crypto.randomUUID()}`;
 
 /**
  * Holds a bike for 15 minutes (POST /bookings) and returns the booking id for /checkout/[bookingId].
- * Not logged in → sends the rider to /login and back to the same page afterwards.
+ * Not logged in → /login, no licence or ID uploaded → /account/documents; both send the rider back afterwards.
  */
 export async function holdBike(o: { modelId: string; pickup: string; returnTo: string; from: string; to: string; expectedPayNowPaise?: number }) {
   const body = { vehicleModelId: o.modelId, pickupLocationId: o.pickup, returnLocationId: o.returnTo || o.pickup, startAt: istInputToIso(o.from), endAt: istInputToIso(o.to), expectedPayNowPaise: o.expectedPayNowPaise };
@@ -22,12 +22,13 @@ export async function holdBike(o: { modelId: string; pickup: string; returnTo: s
     const res = await api.post<{ booking: BookingDTO; razorpayOrderId: string }>('/bookings', body, { idempotencyKey: attempt.key });
     return res.booking.id;
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) {
+    // Not logged in → log in; no licence or ID on file → Documents. Both come back to this page with the same trip.
+    if (e instanceof ApiError && (e.status === 401 || e.code === 'DOCUMENTS_REQUIRED')) {
       const next = new URL(window.location.href);
       next.searchParams.set('pickup', o.pickup);
       next.searchParams.set('return', o.returnTo || o.pickup);
       next.searchParams.set('from', o.from); next.searchParams.set('to', o.to);
-      window.location.href = `/login?next=${encodeURIComponent(next.pathname + next.search)}`;
+      window.location.href = `${e.status === 401 ? '/login' : '/account/documents'}?next=${encodeURIComponent(next.pathname + next.search)}`;
       return null;
     }
     if (e instanceof ApiError && ['QUOTE_CHANGED', 'HOLD_EXPIRED'].includes(e.code)) { try { sessionStorage.removeItem(slot); } catch { /* unavailable storage */ } }
