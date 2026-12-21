@@ -6,15 +6,12 @@ import { getRedis } from '../jobs/queue';
 /** Counters live in Redis so limits hold across API instances. Tests use the in-memory store. */
 function store(prefix: string): Options['store'] | undefined {
   if (env.NODE_ENV === 'test') return undefined;
-  const s = new RedisStore({
+  // The store loads its Lua scripts when the limiter starts and reloads them on use if Redis was down then
+  // (rate-limit-redis 5+), so a Redis outage at boot does not stop the process.
+  return new RedisStore({
     prefix: `rl:${prefix}:`,
     sendCommand: (command: string, ...args: string[]) => getRedis().call(command, ...args) as Promise<RedisReply>,
   });
-  // The store loads its Lua scripts here but awaits them only on use (and reloads them if that failed). Without a
-  // handler, Redis being down at boot is an unhandled rejection that stops the process.
-  s.incrementScriptSha.catch(() => {});
-  s.getScriptSha.catch(() => {});
-  return s;
 }
 
 const limited = (message: string): Options['handler'] => (_req, res) => {
