@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { deskService } from '../booking/desk.service';
 import { adminService } from './admin.service';
 import { pnlCsv, previousMonth, reportsService } from './reports.service';
 import { couponService } from '../pricing/coupon.service';
@@ -70,3 +71,11 @@ export const routeGuides = async (_req: Request, res: Response) => { res.json({ 
 export const createRouteGuide = async (req: Request, res: Response) => { res.status(201).json({ data: await routeGuideService.save(actor(req), req.body) }); };
 export const updateRouteGuide = async (req: Request, res: Response) => { res.json({ data: await routeGuideService.save(actor(req), req.body, id(req)) }); };
 export async function deleteRouteGuide(req: Request, res: Response) { await routeGuideService.remove(actor(req), id(req)); res.status(204).end(); }
+export async function deskPayment(req: Request, res: Response) {
+  res.json({ data: await deskService.pay(actor(req), String(req.params.id), req.body) });
+}
+export async function deskHolds(_req: Request, res: Response) { res.json({ data: await adminService.deskHolds() }); }
+export async function deskRefund(req: Request, res: Response) {
+  await deskService.refundHandedBack(actor(req), String(req.params.id), String(req.params.paymentId), req.body.method);
+  res.json({ data: await adminService.booking(String(req.params.id)) });
+}

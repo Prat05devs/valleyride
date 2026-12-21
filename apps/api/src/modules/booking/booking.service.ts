@@ -227,7 +227,7 @@ export const bookingService = {
   async pendingOrderId(bookingId: string) {
     // A failed attempt can be retried against the same Razorpay order. Coupon-superseded orders cannot.
     const payments = await Payment.findAll({ where: { bookingId, kind: 'RENTAL', status: ['CREATED', 'FAILED'] }, order: [['createdAt', 'DESC']] });
-    return payments.find((p) => p.providerOrderId && !(p.raw as { superseded?: string } | null)?.superseded)?.providerOrderId ?? null;
+    return payments.find((p) => p.providerOrderId && !p.providerOrderId.startsWith('desk_') && !(p.raw as { superseded?: string } | null)?.superseded)?.providerOrderId ?? null;
   },
 
   async getOne(userId: string, id: string) {

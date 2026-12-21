@@ -49,7 +49,7 @@ export default function PickupLocationPage() {
               <li>Show your original driving licence and ID proof.</li>
               <li>Walk round the bike with our staff while we take pre-ride photos together.</li>
               <li>Sign the rental agreement on your phone and collect the keys.</li>
-              <li>Bring it back to the same point by your return time. After inspection, the deposit goes back to your UPI or card.</li>
+              <li>Bring it back to the same point by your return time. After inspection, we give your deposit back at the desk, in cash or UPI.</li>
             </ol>
           </Card>
         </div>

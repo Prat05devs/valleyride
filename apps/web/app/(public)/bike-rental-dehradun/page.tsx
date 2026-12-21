@@ -58,7 +58,7 @@ export default async function BikeRentalDehradunPage() {
               <li><strong className="font-medium">Live availability.</strong> See which bikes are free for your dates and book in a few minutes.</li>
               <li><strong className="font-medium">One clear price.</strong> The daily rent includes GST, with the km allowance and extra-km rate shown before you pay.</li>
               <li><strong className="font-medium">Digital pickup.</strong> Upload your licence before you arrive; at Dorm Hub we take pre-ride photos together and you sign on your phone.</li>
-              <li><strong className="font-medium">Deposit back to your UPI or card</strong> after a quick inspection at return.</li>
+              <li><strong className="font-medium">Deposit back on the spot</strong>, in cash or UPI, after a quick inspection at return.</li>
               <li><strong className="font-medium">Bikes for the hills.</strong> A scooter for the city; Royal Enfield, KTM, Triumph, Suzuki and Hero bikes for Mussoorie, Chakrata and longer Himalayan rides.</li>
             </ul>
           </Card>
@@ -68,7 +68,7 @@ export default async function BikeRentalDehradunPage() {
               <li>Pay the rent and the refundable deposit by UPI or card. The bike is held for 15 minutes while you pay.</li>
               <li>Upload your driving licence and an ID proof in your account.</li>
               <li>Collect the bike at Dorm Hub, Sahastradhara Road, with the original documents.</li>
-              <li>Return it to Dorm Hub. After the inspection, the deposit goes back to the UPI or card you paid with.</li>
+              <li>Return it to Dorm Hub. After the inspection, we give your deposit back at the desk, in cash or UPI.</li>
             </ol>
           </Card>
         </div>

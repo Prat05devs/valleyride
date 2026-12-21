@@ -144,8 +144,8 @@ test.describe('rider app', () => {
     await expect(seen(page, 'Hello, Diya')).toBeVisible();
     await page.goto(`/trip/${b.id}`);
     await expect(seen(page, 'Ride complete')).toBeVisible();
-    await expect(seen(page, /Refunded to you|Refunding to you/)).toBeVisible();
-    await tap(page, 'Track deposit refund').click();
+    await expect(seen(page, 'Given back at the desk')).toBeVisible();
+    await tap(page, 'Deposit details').click();
     await expect(seen(page, 'Deposit refund')).toBeVisible();
     await page.goto(`/invoice/${b.id}`);
     await expect(seen(page, 'Taxable value')).toBeVisible();

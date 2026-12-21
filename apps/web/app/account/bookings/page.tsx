@@ -78,7 +78,7 @@ export default function BookingsPage() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {m && <img src={bikePhoto(m)} alt={m.name} className="h-16 w-20 object-contain" />}
                 <span className="flex-[1_1_240px]"><span className="block text-lg">{m ? shortName(m.name) : ''} · {b.code}</span><span className="text-sm text-muted">{formatDate(b.startAt)} → {formatDate(b.endAt)} · {location(b.pickupLocationId)?.name}</span></span>
-                <Badge className="h-8">{b.status === 'DEPOSIT_SETTLED' ? `Deposit refunded · ${formatPaise(b.depositPaise)}` : b.status === 'COMPLETED' ? 'Deposit being checked' : STATUS_LABEL[b.status]}</Badge>
+                <Badge className="h-8">{b.status === 'DEPOSIT_SETTLED' ? 'Completed' : b.status === 'COMPLETED' ? 'Deposit being checked' : STATUS_LABEL[b.status]}</Badge>
                 {(b.status === 'COMPLETED' || b.status === 'DEPOSIT_SETTLED') && rated.data && (ratingOf(b.id)
                   ? <span className="text-sm text-orange" aria-label={`You rated ${ratingOf(b.id)} out of 5`}>{'★'.repeat(ratingOf(b.id)!)}<span className="text-line">{'★'.repeat(5 - ratingOf(b.id)!)}</span></span>
                   : <span className="inline-flex h-8 items-center rounded-full bg-ink px-3.5 text-[13px] text-surface">Rate your ride</span>)}

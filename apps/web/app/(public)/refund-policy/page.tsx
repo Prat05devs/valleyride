@@ -17,7 +17,7 @@ export default function RefundPolicyPage() {
     <LegalPage
       title="Cancellation and refund policy"
       path="/refund-policy"
-      intro={<p>This page explains what you get back if you cancel, how the security deposit is returned, and how long refunds take. Every refund goes back to the card, UPI account or bank account you paid with, through Razorpay.</p>}
+      intro={<p>This page explains what you get back if you cancel, how the security deposit is returned, and how long refunds take. The deposit is given back at the desk when you return the vehicle. A refund for a cancelled booking goes back to the card, UPI account or bank account you paid with, through Razorpay; if you paid at the desk, you collect it at the desk.</p>}
     >
       <Section title="If you cancel">
         <List items={[
@@ -38,7 +38,7 @@ export default function RefundPolicyPage() {
       </Section>
 
       <Section title="Security deposit at return">
-        <p>We inspect the vehicle when you return it. The following are deducted from the deposit, and the rest is refunded:</p>
+        <p>We inspect the vehicle when you return it. The following are deducted from the deposit, and we give you the rest at the desk, in cash or by UPI, before you leave:</p>
         <List items={[
           'kilometres beyond the allowance included in your booking, at the per-km rate shown for that bike;',
           `late return: free until ${slipClock(SLIP_RULES.lateFeeAfter)} on your return day, ${formatPaise(SLIP_RULES.lateFeePaise)} after that, and the day price for each later day;`,
@@ -50,7 +50,7 @@ export default function RefundPolicyPage() {
       </Section>
 
       <Section title="How long refunds take">
-        <p>We start refunds within 1 working day of a cancellation or a completed return inspection. Your bank usually credits the money in <strong>5–7 working days</strong>; UPI refunds are often faster. The app and the website show each refund&apos;s status in your trip and payment history. If a refund has not arrived after 7 working days, contact us with your booking code and we will send you the Razorpay refund reference.</p>
+        <p>The deposit is given back at the desk on the day you return the vehicle. For cancellations of bookings paid online, we start the refund within 1 working day. Your bank usually credits the money in <strong>5–7 working days</strong>; UPI refunds are often faster. The app and the website show each refund&apos;s status in your trip and payment history. If a refund has not arrived after 7 working days, contact us with your booking code and we will send you the Razorpay refund reference.</p>
       </Section>
 
       <Section title="Coupons and discounts">

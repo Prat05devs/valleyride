@@ -8,7 +8,7 @@ import { api } from '@/lib/api';
 import { fmtDate, inr } from '@/lib/format';
 import { colors, fonts } from '@/theme';
 
-interface Line { id: string; kind: 'PAID' | 'REFUND'; bookingId: string; bookingCode: string; amountPaise: number; at: string; note: string; pending: boolean }
+interface Line { id: string; atDesk: boolean; kind: 'PAID' | 'REFUND'; bookingId: string; bookingCode: string; amountPaise: number; at: string; note: string; pending: boolean }
 interface Held { bookingId: string; bookingCode: string; bike: string; depositPaise: number; status: string }
 
 export default function Payments() {
@@ -42,13 +42,13 @@ export default function Payments() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <T>{l.kind === 'REFUND' ? l.note : 'Paid'} · {l.bookingCode}</T>
-                  <T v="label">{fmtDate(l.at)} · {l.kind === 'REFUND' ? (l.pending ? 'on its way' : 'to the card or UPI you paid with') : l.note}</T>
+                  <T v="label">{fmtDate(l.at)} · {l.kind === 'REFUND' ? (l.atDesk ? (l.pending ? 'collect it at the desk' : 'at the desk') : l.pending ? 'on its way' : 'to the card or UPI you paid with') : l.note}</T>
                 </View>
                 <T style={{ fontFamily: fonts.medium }}>{l.kind === 'REFUND' ? '+' : ''}{inr(l.amountPaise, { decimals: 'always' })}</T>
               </View>
             ))}
           </Card>
-          <T v="label" style={{ textAlign: 'center', paddingHorizontal: 10 }}>Payments go through Razorpay. Refunds return to the card or UPI you paid with.</T>
+          <T v="label" style={{ textAlign: 'center', paddingHorizontal: 10 }}>Deposits are given back at the desk when you return the bike. If you cancel, an online payment goes back to the card or UPI you paid with.</T>
         </>
       )}
     </ScrollView>

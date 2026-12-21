@@ -77,8 +77,24 @@ async function openOrder(booking: Booking, values: { kind: 'RENTAL' | 'EXTRA'; a
   }
 }
 
+/** Cash or UPI taken at the desk (see recordDeskPayment): no Razorpay ids behind it. */
+export const isDeskPayment = (p: Pick<Payment, 'providerOrderId'>) => !!p.providerOrderId?.startsWith('desk_');
+
+export type DeskMethod = 'CASH' | 'UPI';
+/** 'CASH' | 'UPI' when the money was taken or handed back at the desk, else null. */
+export const deskMethod = (p: Pick<Payment, 'raw'>): DeskMethod | null => (p.raw as { desk?: { method?: DeskMethod } } | null)?.desk?.method ?? null;
+
 /** Refunds `amountPaise` of one captured payment. A REFUND row is written first, so a provider failure leaves a CREATED row for staff to retry. */
 async function refundPayment(p: Payment, amountPaise: number, reason: string): Promise<'processed' | 'pending' | 'failed'> {
+  if (isDeskPayment(p)) {
+    // Paid in cash or UPI at the desk: the rider collects it there. It stays open until staff mark it handed back.
+    await Payment.create({
+      bookingId: p.bookingId, kind: 'REFUND', amountPaise, idempotencyKey: null,
+      providerOrderId: p.providerOrderId, providerPaymentId: null, raw: { sourcePaymentId: p.id, reason, desk: { method: deskMethod(p) } },
+    });
+    await audit(null, { action: 'payment.refund_desk_due', entity: 'booking', entityId: p.bookingId, diff: { amountPaise, sourcePaymentId: p.id, reason } });
+    return 'pending';
+  }
   const row = await Payment.create({
     bookingId: p.bookingId, kind: 'REFUND', amountPaise, idempotencyKey: null,
     providerOrderId: p.providerOrderId, providerPaymentId: null, raw: { sourcePaymentId: p.id, reason },
@@ -102,11 +118,10 @@ async function paymentResult(booking: Booking, paymentId: string): Promise<Payme
   return { ...booking.toDTO(), paymentRefunded: refunds > 0 };
 }
 
-async function notifyRefund(bookingId: string, amountPaise: number, reason: string) {
+async function notifyRefund(bookingId: string, amountPaise: number, desk: 'collect' | null) {
   const booking = await Booking.findByPk(bookingId, { attributes: ['userId', 'code'] });
   if (!booking) return;
-  const deposit = reason === 'deposit';
-  await notifyUser(booking.userId, { title: deposit ? 'Deposit refund sent' : 'Refund sent', text: refundMessage({ code: booking.code, amountPaise, deposit }), data: { bookingId } });
+  await notifyUser(booking.userId, { title: desk ? 'Refund ready at the desk' : 'Refund sent', text: refundMessage({ code: booking.code, amountPaise, desk }), data: { bookingId } });
 }
 
 export const paymentService = {
@@ -127,18 +142,45 @@ export const paymentService = {
     const captured = await Payment.findAll({ where: { bookingId, status: 'CAPTURED' }, order: [['createdAt', 'DESC']] });
     let left = amountPaise;
     let sentPaise = 0;
+    let deskPaise = 0;
     let allProcessed = true;
     for (const p of captured) {
       if (left <= 0) break;
       const amount = Math.min(left, Number(p.amountPaise));
       left -= amount;
       const result = await refundPayment(p, amount, reason);
-      if (result !== 'failed') sentPaise += amount;
+      if (isDeskPayment(p)) deskPaise += amount;
+      else if (result !== 'failed') sentPaise += amount;
       if (result !== 'processed') allProcessed = false;
     }
     if (left > 0) { allProcessed = false; logger.error({ bookingId, left }, 'refund exceeds captured payments'); }
-    if (sentPaise > 0) await notifyRefund(bookingId, sentPaise, reason);
+    if (sentPaise > 0) await notifyRefund(bookingId, sentPaise, null);
+    if (deskPaise > 0) await notifyRefund(bookingId, deskPaise, 'collect');
     return { allProcessed };
+  },
+
+  /**
+   * The deposit at return: the owner or staff hand it back at the desk in cash or UPI, however the rider paid (owner,
+   * 21 December 2026). Written in the return's own transaction, so a completed return always has its deposit record.
+   */
+  async recordDepositHandedBack(a: { id: string; ip: string | null }, bookingId: string, amountPaise: number, method: DeskMethod | undefined, t: Transaction) {
+    await Payment.create({
+      bookingId, kind: 'REFUND', amountPaise, idempotencyKey: null, status: 'REFUNDED', providerOrderId: null,
+      providerPaymentId: `desk_deposit_${bookingId}`, raw: { reason: 'deposit', desk: { method: method ?? 'CASH', by: a.id } },
+    }, { transaction: t });
+    await audit(a, { action: 'payment.deposit_desk', entity: 'booking', entityId: bookingId, diff: { amountPaise, method: method ?? 'CASH' } }, t);
+  },
+
+  /** A refund the rider had to collect at the desk (they had paid there, then cancelled): staff mark it handed back. */
+  async markDeskRefundPaid(a: { id: string; ip: string | null }, bookingId: string, refundId: string, method: DeskMethod) {
+    await sequelize.transaction(async (t) => {
+      const row = await Payment.findOne({ where: { id: refundId, bookingId, kind: 'REFUND' }, lock: t.LOCK.UPDATE, transaction: t });
+      if (!row || !isDeskPayment(row)) throw new AppError(404, 'NOT_FOUND', 'Refund not found');
+      if (row.status === 'REFUNDED') return;
+      await row.update({ status: 'REFUNDED', providerPaymentId: `desk_rf_${row.id}`, raw: { ...(row.raw as object), desk: { method, by: a.id } } }, { transaction: t });
+      await audit(a, { action: 'payment.refund_desk', entity: 'booking', entityId: bookingId, diff: { amountPaise: Number(row.amountPaise), method } }, t);
+    });
+    await settleDepositIfRefunded(bookingId);
   },
 
   /** refund.processed: marks the REFUND row and settles a returned booking once none of its refunds are pending. */
@@ -203,7 +245,7 @@ export const paymentService = {
     if (outcome?.refund) {
       const p = outcome.refund;
       const reason = p.kind === 'EXTRA' ? 'extension not possible' : 'paid after the hold ended';
-      if ((await refundPayment(p, Number(p.amountPaise), reason)) !== 'failed') await notifyRefund(p.bookingId, Number(p.amountPaise), reason);
+      if ((await refundPayment(p, Number(p.amountPaise), reason)) !== 'failed') await notifyRefund(p.bookingId, Number(p.amountPaise), isDeskPayment(p) ? 'collect' : null);
     }
   },
 
@@ -224,6 +266,35 @@ export const paymentService = {
     if (p.status === 'authorized') p = await getRazorpay().payments.capture(input.paymentId, Number(payment.amountPaise), 'INR') as unknown as RazorpayPaymentEntity;
     if (p.status === 'captured') await this.handleCaptured(p, { source: 'checkout', payment: p });
     return paymentResult(booking, payment.id);
+  },
+
+  /**
+   * Staff take the rent and deposit at the desk (cash or UPI) for a live hold. It confirms through the same
+   * handleCaptured as an online payment: slip number, coupon use, invoice. A Razorpay order the rider opened for the
+   * same hold is then refunded if it is ever paid too.
+   */
+  async recordDeskPayment(a: { id: string; ip: string | null }, bookingId: string, input: { method: DeskMethod; reference?: string }) {
+    const orderId = `desk_${bookingId}`;
+    const desk = { method: input.method, reference: input.reference ?? null, by: a.id };
+    // One desk payment per booking: the booking row is locked, so two staff (or two clicks) cannot record it twice.
+    const amount = await sequelize.transaction(async (t) => {
+      const booking = await Booking.findByPk(bookingId, { lock: t.LOCK.UPDATE, transaction: t });
+      if (!booking) throw new AppError(404, 'NOT_FOUND', 'Booking not found');
+      if (booking.status !== 'PENDING_PAYMENT' || !booking.holdExpiresAt || booking.holdExpiresAt <= new Date()) {
+        if (booking.slipNo) throw new AppError(409, 'ALREADY_PAID', 'This booking is already paid.');
+        throw new AppError(409, 'HOLD_ENDED', 'This hold has ended. Ask the rider to book again on the website, then take the payment.');
+      }
+      const values = { bookingId, kind: 'RENTAL' as const, amountPaise: Number(booking.totalPaise), idempotencyKey: null, providerOrderId: orderId, providerPaymentId: null, raw: { desk } };
+      const previous = await Payment.findOne({ where: { providerOrderId: orderId, kind: 'RENTAL' }, transaction: t });
+      if (previous) await previous.update({ amountPaise: values.amountPaise, raw: values.raw }, { transaction: t });
+      else await Payment.create(values, { transaction: t });
+      await audit(a, { action: 'payment.desk', entity: 'booking', entityId: bookingId, diff: { amountPaise: values.amountPaise, ...desk } }, t);
+      return values.amountPaise;
+    });
+    await this.handleCaptured({ id: orderId, order_id: orderId, amount, status: 'captured', currency: 'INR' }, { desk });
+    const booking = (await Booking.findByPk(bookingId))!;
+    if (booking.status !== 'CONFIRMED') throw new AppError(409, 'HOLD_ENDED', 'The hold ended while saving. Give the money back and ask the rider to book again on the website.');
+    return booking.toDTO();
   },
 
   /** Development only (mock orders): runs the same capture/failure code the webhook would, for the rider's own order. */

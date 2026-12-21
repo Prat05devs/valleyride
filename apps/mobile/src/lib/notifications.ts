@@ -15,8 +15,8 @@ export function copyFor(n: FeedItem): { title: string; body: string } {
     case 'confirmed': return { title: `Booking ${n.bookingCode} confirmed`, body: `${n.bike} · pickup ${fmtDateTime(n.when!)}.` };
     case 'return': return { title: `Return due ${fmtDateTime(n.when!)}`, body: `Drop the ${n.bike} at the return point, or extend from the app.` };
     case 'review': return { title: 'How was your ride?', body: `Rate the ${n.bike} and the pickup.` };
-    case 'deposit': return { title: `Deposit of ${inr(n.amountPaise!)} refunded`, body: `${n.bike} · ${n.bookingCode}. Sent back to the card or UPI you paid with.` };
-    case 'refund': return { title: `Refund of ${inr(n.amountPaise!)} sent`, body: `${n.bike} · ${n.bookingCode}. Sent back to the card or UPI you paid with.` };
+    case 'deposit': return { title: `Deposit of ${inr(n.amountPaise!)} given back`, body: `${n.bike} · ${n.bookingCode}. Handed to you at the desk.` };
+    case 'refund': return { title: `Refund of ${inr(n.amountPaise!)} done`, body: `${n.bike} · ${n.bookingCode}. See Payments for how it was returned.` };
   }
 }
 

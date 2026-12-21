@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { LocationDTO, TestimonialDTO } from '@valleyride/shared';
 import { RouteArt } from '@/components/brand/art';
+import { DemandLine } from '@/components/fleet/demand-line';
 import { SearchForm } from '@/components/booking/search-form';
 import { HeroSlideCaption, HeroSlideshow, type HeroSlide } from '@/components/layout/hero-slideshow';
 import { SiteHeader } from '@/components/layout/site-header';
@@ -95,6 +96,7 @@ export default async function HomePage() {
               <img src={bikePhoto(m)} alt={`${m.name} on rent in Dehradun`} loading="lazy" className="h-[190px] w-full object-contain" />
               <div className="flex items-baseline justify-between"><span className="text-[22px]">{shortName(m.name)}</span><span className="text-2xl font-medium">{formatPaise(m.pricePerDayPaise)}<span className="text-[15px] font-normal text-muted">/day</span></span></div>
               <span className="text-[15px] text-muted">{m.kmPerDay} km/day · {formatPaise(m.depositPaise)} deposit</span>
+              <DemandLine modelId={m.id} />
             </Link>
           ))}
         </div>
@@ -104,9 +106,9 @@ export default async function HomePage() {
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(260px,100%),1fr))] gap-8 rounded-[40px] bg-dark p-8 text-surface sm:p-12">
           <div className="flex flex-col gap-2.5"><h2 className="m-0 text-4xl font-normal tracking-[-0.5px]">How it works</h2><p className="m-0 text-[17px] leading-normal text-white/80">No paperwork at the desk. Everything is done on your phone.</p></div>
           {[
-            ['Book and pay', 'See real availability, pay rental and deposit by UPI or card. Your bike is held while you pay.'],
+            ['Book and pay', 'See real availability, pay rental and deposit by UPI or card. Paying online reserves your bike.'],
             ['Digital pickup', 'We check your licence, take pre-ride photos together and you sign the agreement on your phone.'],
-            ['Return, get your deposit', 'After a quick inspection the deposit is refunded to the card or UPI you paid with.'],
+            ['Return, get your deposit', 'After a quick inspection we hand your deposit back at the desk, in cash or UPI.'],
           ].map(([t, d], i) => (
             <div key={t} className="flex flex-col gap-2.5">
               <span className={`flex h-12 w-12 items-center justify-center rounded-full text-lg font-medium ${i === 0 ? 'bg-orange text-ink' : 'bg-white/[0.14]'}`}>{i + 1}</span>

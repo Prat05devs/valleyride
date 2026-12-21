@@ -1,12 +1,13 @@
+import { Op } from 'sequelize';
 import type {
   HandoverDTO, PickupHandoverInput, PickupReadiness, ReturnHandoverInput, SignedOn,
   StartRideInput,
 } from '@valleyride/shared';
 import { returnCharges, TERMS_VERSION } from '@valleyride/shared';
-import { Booking, ConditionVideo, CustomerDocument, Handover, RiderProfile, sequelize, User, VehicleModel, Vehicle } from '../../db';
+import { Booking, ConditionVideo, CustomerDocument, Handover, Payment, RiderProfile, sequelize, User, VehicleModel, Vehicle } from '../../db';
 import { logger } from '../../utils/logger';
 import { notifyUser } from '../notification/notify';
-import { slipSignedMessage } from '../notification/templates';
+import { depositBackMessage, slipSignedMessage } from '../notification/templates';
 import { AppError } from '../../utils/AppError';
 import { audit } from '../../utils/audit';
 import { assertTransition } from '../booking/booking.state';
@@ -84,6 +85,7 @@ export const handoverService = {
       ConditionVideo.findAll({ where: { bookingId } }),
       this.readiness(booking),
     ]);
+    const deskPaid = await Payment.findOne({ where: { bookingId, kind: 'RENTAL', status: 'CAPTURED', providerOrderId: { [Op.like]: 'desk\\_%' } }, attributes: ['raw'] });
     const pickup = rows.find((h) => h.type === 'PICKUP');
     const ret = rows.find((h) => h.type === 'RETURN');
     return {
@@ -94,6 +96,8 @@ export const handoverService = {
       video: { pickup: await videoDTO(videos.find((v) => v.type === 'PICKUP')), return: await videoDTO(videos.find((v) => v.type === 'RETURN')) },
       readiness,
       termsVersion: booking.termsVersion ?? TERMS_VERSION,
+      /** Rent and deposit taken at the desk: the deposit is handed back there too, in the same way. */
+      paidAtDesk: deskPaid ? ((deskPaid.raw as { desk?: { method?: 'CASH' | 'UPI' } } | null)?.desk?.method ?? 'CASH') : null,
     };
   },
 
@@ -224,10 +228,13 @@ export const handoverService = {
       await Vehicle.update({ odometerKm: input.odometerKm, currentLocationId: booking.returnLocationId }, { where: { id: booking.vehicleId }, transaction: t });
       await booking.update({ status: 'COMPLETED' }, { transaction: t });
       await audit({ id: staffId, ip }, { action: 'handover.return', entity: 'booking', entityId: bookingId, diff: { charges } }, t);
+      if (charges.refundPaise > 0) await paymentService.recordDepositHandedBack({ id: staffId, ip: ip ?? null }, bookingId, charges.refundPaise, input.refundMethod, t);
       return { booking, charges, handover };
     });
 
-    if (charges.refundPaise > 0) await paymentService.refund(booking.id, charges.refundPaise, 'deposit');
+    if (charges.refundPaise > 0) {
+      await notifyUser(booking.userId, { title: 'Deposit given back', text: depositBackMessage({ code: booking.code, amountPaise: charges.refundPaise, method: input.refundMethod }), data: { bookingId } });
+    }
     await settleDepositIfRefunded(booking.id);
     await freezeSlip(booking.id, handover, 'returned');
     return { booking: await booking.reload(), charges };

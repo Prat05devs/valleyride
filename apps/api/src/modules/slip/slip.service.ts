@@ -3,6 +3,7 @@ import {
   Booking, BookingCheckin, ConditionVideo, CustomerDocument, Handover, Payment, User, Vehicle, VehicleModel,
 } from '../../db';
 import { env } from '../../config/env';
+import { deskMethod, isDeskPayment } from '../payment/payment.service';
 import { AppError } from '../../utils/AppError';
 import { sealId, sealMatches, sealOf, type SlipStage } from './seal';
 
@@ -69,7 +70,7 @@ async function load(bookingId: string) {
     Handover.findAll({ where: { bookingId } }),
     ConditionVideo.findAll({ where: { bookingId } }),
     CustomerDocument.findAll({ where: { userId: booking.userId }, order: [['createdAt', 'DESC']] }),
-    Payment.findAll({ where: { bookingId, status: ['CAPTURED', 'REFUNDED'] }, attributes: ['kind', 'amountPaise', 'createdAt'] }),
+    Payment.findAll({ where: { bookingId, status: ['CAPTURED', 'REFUNDED'] }, attributes: ['kind', 'amountPaise', 'createdAt', 'providerOrderId', 'raw'] }),
   ]);
   const pickup = handovers.find((h) => h.type === 'PICKUP') ?? null;
   const ret = handovers.find((h) => h.type === 'RETURN') ?? null;
@@ -119,6 +120,8 @@ export const slipService = {
     const name = c?.fullName ?? l.user?.fullName ?? '—';
     const pickupVideo = l.videos.find((v) => v.type === 'PICKUP' && v.status === 'CONFIRMED');
     const rentPaise = Number(b.totalPaise) - Number(b.depositPaise);
+    const deskRow = l.payments.find((p) => p.kind === 'RENTAL' && isDeskPayment(p));
+    const desk = deskRow ? deskMethod(deskRow) ?? 'CASH' : null;
     const paidPaise = l.payments.filter((p) => p.kind === 'RENTAL' || p.kind === 'EXTRA').reduce((s, p) => s + Number(p.amountPaise), 0);
     const charges = l.ret?.charges ?? null;
     const statusLabel = stage === 'RETURNED' ? 'COMPLETED' : stage === 'SIGNED' ? 'PAID · RIDE STARTED' : c ? 'PAID · CHECKED IN' : 'PAID · CONFIRMED';
@@ -141,7 +144,7 @@ export const slipService = {
       rental: {
         pickupAt: b.startAt, returnAt: b.endAt, givenAt: l.pickup?.signedAt ?? null, returnedAt: l.ret?.occurredAt ?? null,
         pricePerDayPaise: l.model.priceDayPaise, days: b.billableDays, rentPaise, depositPaise: Number(b.depositPaise),
-        advancePaidPaise: paidPaise, advanceNote: paidPaise ? `online, Razorpay (rent ${inr(rentPaise)} + deposit ${inr(Number(b.depositPaise))})` : '',
+        advancePaidPaise: paidPaise, advanceNote: paidPaise ? `${desk ? `at the desk, ${desk === 'UPI' ? 'UPI' : 'cash'}` : 'online, Razorpay'} (rent ${inr(rentPaise)} + deposit ${inr(Number(b.depositPaise))})` : '',
         balance: charges ? balanceLine(charges) : 'Settled at return',
       },
       terms: { version: b.termsVersion ?? TERMS_VERSION, acceptedAt: b.termsAcceptedAt },

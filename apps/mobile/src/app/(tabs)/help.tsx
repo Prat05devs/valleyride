@@ -11,7 +11,7 @@ import { colors } from '@/theme';
 /** Answers use only the rules in the architecture document and the seeded prices. */
 const FAQ = [
   { q: 'What do I bring to pickup?', a: 'Your original driving licence and an ID proof (Aadhaar or passport). Uploading them in Documents first makes pickup quicker.' },
-  { q: 'How is my deposit refunded?', a: 'After the return inspection. Extra km, late return and any damage are taken out, and the rest goes back through Razorpay to the card or UPI you paid with.' },
+  { q: 'How is my deposit refunded?', a: 'After the return inspection. Extra km, late return and any damage are taken out, and we give you the rest at the desk, in cash or UPI.' },
   { q: 'Can I return at another location?', a: 'Yes. Choose a different return point when you book. A one-way return costs ₹400 including GST.' },
   { q: 'What if I ride more km?', a: 'Each bike includes a daily km allowance. Extra km are charged per km for that model, including GST, from your deposit.' },
   { q: 'Can I cancel?', a: 'More than 24 hours before pickup you get the full rental back; within 24 hours, half. The deposit is always refunded.' },

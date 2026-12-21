@@ -37,7 +37,7 @@ export default function TermsPage() {
       </Section>
 
       <Section title="Booking and payment">
-        <p>When you continue to payment, we hold the bike for 15 minutes. You pay the rental and a refundable security deposit together, through Razorpay, in Indian rupees. The booking is confirmed only when Razorpay confirms the payment. If the payment arrives after the hold has ended and the bike has gone, we refund it in full. The total shown at checkout, including 18% GST and any multi-day discount or coupon, is what you pay.</p>
+        <p>When you continue to payment, we hold the bike for 15 minutes. You pay the rental and a refundable security deposit together, in Indian rupees: online through Razorpay, or on the pickup day in cash or UPI at the Dorm Hub desk while your hold is running. Only a paid booking is reserved; it is confirmed when Razorpay confirms the payment or our desk records it. If the payment arrives after the hold has ended and the bike has gone, we refund it in full. The total shown at checkout, including 18% GST and any multi-day discount or coupon, is what you pay.</p>
       </Section>
 
       <Section title="Cancellations and changes">

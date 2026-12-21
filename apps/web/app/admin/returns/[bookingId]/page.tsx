@@ -38,6 +38,8 @@ export default function ReturnPage({ params }: { params: Promise<{ bookingId: st
   const [helmetsBack, setHelmetsBack] = useState<string | null>(null);
   const [papersBack, setPapersBack] = useState(true);
   const [papersCharge, setPapersCharge] = useState('');
+  const [refundMethod, setRefundMethod] = useState<'CASH' | 'UPI'>('CASH');
+  const [handedBack, setHandedBack] = useState(false);
   const [shots, setShots] = useState<Shot[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,14 +63,14 @@ export default function ReturnPage({ params }: { params: Promise<{ bookingId: st
   );
   const late = describeLate(c);
   const videoOk = hv.data.video.return.status === 'CONFIRMED';
-  const invalid = odometerEnd < pickup.odometerKm || (!noNewDamage && !notes.trim()) || !videoOk || (papersMissing && papersCharge === '');
+  const invalid = odometerEnd < pickup.odometerKm || (!noNewDamage && !notes.trim()) || !videoOk || (papersMissing && papersCharge === '') || (c.refundPaise > 0 && !handedBack);
 
   async function complete() {
     setBusy(true); setError(null);
     try {
       await api.post(`/admin/bookings/${bookingId}/return`, {
         odometerKm: odometerEnd, damagePaise, returnedAt: now.toISOString(), photos: shots.map(({ key, label }) => ({ key, label })),
-        damageNotes: noNewDamage ? (notes.trim() || undefined) : notes.trim(), helmetsReturned, papersReturned: hadPapers ? papersBack : true, papersChargePaise,
+        damageNotes: noNewDamage ? (notes.trim() || undefined) : notes.trim(), helmetsReturned, papersReturned: hadPapers ? papersBack : true, papersChargePaise, refundMethod,
       }, { idempotencyKey: key });
       qc.invalidateQueries({ queryKey: ['admin'] });
       router.push(`/admin/bookings/${bookingId}`);
@@ -116,8 +118,21 @@ export default function ReturnPage({ params }: { params: Promise<{ bookingId: st
           <Row k="Damage" v={formatMinus(c.damagePaise)} />
           <div className="h-px bg-white/[0.18]" />
           <Row k="Deposit held" v={formatPaise(b.depositPaise, true)} />
-          <div className="flex items-baseline justify-between"><span>Refund to customer</span><span className="text-[30px] font-medium">{formatPaise(c.refundPaise, true)}</span></div>
+          <div className="flex items-baseline justify-between"><span>Give back to the rider</span><span className="text-[30px] font-medium">{formatPaise(c.refundPaise, true)}</span></div>
           {c.owedPaise > 0 && <span className="text-sm text-[#F9B98A]">Charges exceed the deposit. Collect {formatPaise(c.owedPaise, true)} from the customer.</span>}
+          {c.refundPaise > 0 && (
+            <div className="mt-auto flex flex-col gap-2.5 rounded-3xl bg-white/[0.08] p-4">
+              <span className="text-sm text-white/80">The deposit is handed back here at the desk, however the rider paid. Nothing is sent through Razorpay.</span>
+              <div role="radiogroup" aria-label="How was the deposit handed back?" className="grid grid-cols-2 gap-1.5 rounded-full bg-white/[0.1] p-1">
+                {(['CASH', 'UPI'] as const).map((m) => (
+                  <button key={m} type="button" role="radio" aria-checked={refundMethod === m} onClick={() => setRefundMethod(m)}
+                    className={`h-11 rounded-full text-[15px] ${refundMethod === m ? 'bg-surface text-ink' : 'text-surface'}`}>{m === 'CASH' ? 'Cash' : 'UPI'}</button>
+                ))}
+              </div>
+              <label className="flex min-h-12 items-center gap-3 text-[15px]"><input type="checkbox" checked={handedBack} onChange={() => setHandedBack(!handedBack)} className="h-[22px] w-[22px] flex-none accent-orange" />
+                {formatPaise(c.refundPaise, true)} given to the rider {refundMethod === 'UPI' ? 'by UPI' : 'in cash'}</label>
+            </div>
+          )}
         </section>
       </div>
       {odometerEnd < pickup.odometerKm && <p className="m-0 text-sm text-orange-ink">The odometer can&apos;t be below the pickup reading.</p>}
@@ -125,7 +140,7 @@ export default function ReturnPage({ params }: { params: Promise<{ bookingId: st
       {error && <p role="alert" className="m-0 rounded-[20px] bg-orange-tint px-4 py-3 text-sm text-orange-ink">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2.5">
         <Link href={`/admin/bookings/${b.id}`} className="inline-flex h-14 items-center rounded-full bg-surface px-[22px]">Back to booking</Link>
-        <Button size="lg" className="h-14" disabled={invalid || busy || odo === ''} onClick={complete}>{busy ? 'Completing…' : `Complete return · refund ${formatPaise(c.refundPaise, true)}`}</Button>
+        <Button size="lg" className="h-14" disabled={invalid || busy || odo === ''} onClick={complete}>{busy ? 'Completing…' : 'Complete return'}</Button>
       </div>
     </>
   );

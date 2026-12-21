@@ -1,9 +1,11 @@
 import { Op } from 'sequelize';
 import { Booking, CustomerDocument, Payment, Review, VehicleModel } from '../../db';
+import { deskMethod } from '../payment/payment.service';
 
+const desk = deskMethod;
 const short = (name: string) => name.replace(/^Royal Enfield |^Honda /, '');
 
-export interface PaymentLine { id: string; kind: 'PAID' | 'REFUND'; bookingId: string; bookingCode: string; amountPaise: number; at: string; note: string; pending: boolean }
+export interface PaymentLine { id: string; atDesk: boolean; kind: 'PAID' | 'REFUND'; bookingId: string; bookingCode: string; amountPaise: number; at: string; note: string; pending: boolean }
 export interface FeedItem {
   id: string; kind: 'doc' | 'confirmed' | 'return' | 'review' | 'deposit' | 'refund'; at: string;
   bookingId?: string; bookingCode?: string; bike?: string; when?: string; amountPaise?: number; docType?: string;
@@ -29,11 +31,11 @@ export const accountService = {
       const at = (p.get('createdAt') as Date).toISOString();
       if (p.kind === 'REFUND') {
         const reason = (p.raw as { reason?: string } | null)?.reason ?? '';
-        return { id: p.id, kind: 'REFUND', bookingId: b.id, bookingCode: b.code, amountPaise: Number(p.amountPaise), at, pending: p.status !== 'REFUNDED',
-          note: reason === 'deposit' ? 'Deposit refund' : reason.startsWith('cancelled') ? 'Cancellation refund' : 'Refund' };
+        return { id: p.id, atDesk: !!desk(p), kind: 'REFUND', bookingId: b.id, bookingCode: b.code, amountPaise: Number(p.amountPaise), at, pending: p.status !== 'REFUNDED',
+          note: `${reason === 'deposit' ? 'Deposit refund' : reason.startsWith('cancelled') ? 'Cancellation refund' : 'Refund'}${desk(p) ? (p.status === 'REFUNDED' ? ` · given back at the desk (${desk(p) === 'UPI' ? 'UPI' : 'cash'})` : ' · collect it at the desk') : ''}` };
       }
-      return { id: p.id, kind: 'PAID', bookingId: b.id, bookingCode: b.code, amountPaise: Number(p.amountPaise), at, pending: false,
-        note: p.kind === 'EXTRA' ? `${name(b)} · extension` : `${name(b)} · ${b.billableDays} ${b.billableDays === 1 ? 'day' : 'days'}, rental + deposit` };
+      return { id: p.id, atDesk: !!desk(p), kind: 'PAID', bookingId: b.id, bookingCode: b.code, amountPaise: Number(p.amountPaise), at, pending: false,
+        note: `${p.kind === 'EXTRA' ? `${name(b)} · extension` : `${name(b)} · ${b.billableDays} ${b.billableDays === 1 ? 'day' : 'days'}, rental + deposit`}${desk(p) ? ` · paid at the desk (${desk(p) === 'UPI' ? 'UPI' : 'cash'})` : ''}` };
     });
     const held = bookings.filter((b) => b.status === 'CONFIRMED' || b.status === 'ONGOING' || b.status === 'COMPLETED')
       .map((b) => ({ bookingId: b.id, bookingCode: b.code, bike: name(b), depositPaise: Number(b.depositPaise), status: b.status }));

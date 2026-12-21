@@ -116,7 +116,7 @@ export function BookingDetail({ id }: { id: string }) {
               {c.papersPaise > 0 && <Line label="Vehicle papers not returned" value={formatMinus(c.papersPaise)} />}
               {c.damagePaise > 0 && <Line label="Damage" value={formatMinus(c.damagePaise)} />}
               <div className="h-px bg-line" />
-              <div className="flex items-baseline justify-between"><span className="text-lg">{b.status === 'DEPOSIT_SETTLED' ? 'Refunded to you' : 'Refunding to you'}</span><span className="text-2xl font-medium">{formatPaise(c.refundPaise, true)}</span></div>
+              <div className="flex items-baseline justify-between"><span className="text-lg">Given back at the desk</span><span className="text-2xl font-medium">{formatPaise(c.refundPaise, true)}</span></div>
               {c.owedPaise > 0 && <p className="m-0 rounded-[20px] bg-orange-tint px-4 py-3 text-sm text-orange-ink">Charges are {formatPaise(c.owedPaise, true)} more than the deposit. Our team will contact you.</p>}
             </section>
           )}

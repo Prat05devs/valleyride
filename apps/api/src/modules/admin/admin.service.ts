@@ -1,4 +1,4 @@
-import { Op, QueryTypes, UniqueConstraintError } from 'sequelize';
+import { Op, QueryTypes, UniqueConstraintError, type WhereOptions } from 'sequelize';
 import type { CreateVehicleInput, CreateVehicleModelInput, MaintenanceInput, UpdateVehicleInput, VehicleStatus } from '@valleyride/shared';
 import { ACTIVE_STATUSES } from '@valleyride/shared';
 import {
@@ -9,6 +9,7 @@ import { audit, type Actor } from '../../utils/audit';
 import { toDocumentDTO } from '../kyc/kyc.service';
 import { invalidate } from '../../utils/cache';
 import { bookingService } from '../booking/booking.service';
+import { deskMethod, isDeskPayment } from '../payment/payment.service';
 
 
 /** Days until a YYYY-MM-DD date (negative when past). */
@@ -192,9 +193,18 @@ export const adminService = {
 
   // ─── Bookings ─────────────────────────────────────────────────────────────────────────────────
   /** Pickup and return calendar: every non-expired booking overlapping [from, to). */
-  async calendar(from: Date, to: Date) {
+  calendar(from: Date, to: Date) {
+    return this.rows({ status: { [Op.notIn]: ['EXPIRED'] }, startAt: { [Op.lt]: to }, endAt: { [Op.gt]: from } });
+  },
+
+  /** GET /admin/desk/holds: bikes held right now and not paid yet, so the desk can take cash or UPI for them. */
+  deskHolds() {
+    return this.rows({ status: 'PENDING_PAYMENT', holdExpiresAt: { [Op.gt]: new Date() } });
+  },
+
+  async rows(where: WhereOptions) {
     const rows = await Booking.findAll({
-      where: { status: { [Op.notIn]: ['EXPIRED'] }, startAt: { [Op.lt]: to }, endAt: { [Op.gt]: from } },
+      where,
       include: [
         { model: User, as: 'customer', attributes: ['fullName', 'phone'] },
         { model: Vehicle, as: 'vehicle', attributes: ['id', 'registrationNo'] },
@@ -240,7 +250,7 @@ export const adminService = {
       include: [{ model: User, as: 'actor', attributes: ['fullName', 'role'] }], order: [['createdAt', 'DESC']], limit: 50,
     });
     const AUDIT_TEXT: Record<string, string> = {
-      'handover.pickup': 'Pickup recorded at the desk', 'handover.return': 'Return inspected', 'booking.cancelled': 'Booking cancelled', 'payment.captured': 'Payment captured', 'payment.refund': 'Refund sent', 'payment.refund_failed': 'Refund failed, retry it in Razorpay', 'booking.extend': 'Trip extended',
+      'handover.pickup': 'Pickup recorded at the desk', 'handover.return': 'Return inspected', 'booking.cancelled': 'Booking cancelled', 'payment.captured': 'Payment captured', 'payment.refund': 'Refund sent', 'payment.desk': 'Paid at the desk', 'payment.refund_desk_due': 'Refund to be collected at the desk', 'payment.refund_desk': 'Refund handed back at the desk', 'payment.deposit_desk': 'Deposit handed back at the desk', 'payment.refund_failed': 'Refund failed, retry it in Razorpay', 'booking.extend': 'Trip extended',
       'kyc.verified': 'Document verified', 'kyc.rejected': 'Document rejected',
       'checkin.staff': 'Check-in filled in at the desk', 'video.upload': 'Condition video uploaded', 'video.confirm': 'Condition video received and checked', 'video.resend': 'Asked the rider to send the video again',
       'video.staff_recorded': 'Condition video recorded by staff', 'handover.desk_sign': 'Rider signed on the desk device',
@@ -266,7 +276,7 @@ export const adminService = {
       pickupLocation: locations.find((l) => l.id === b.pickupLocationId)?.name ?? null,
       returnLocation: locations.find((l) => l.id === b.returnLocationId)?.name ?? null,
       documents: docs.map(toDocumentDTO),
-      payments: payments.map((p) => ({ id: p.id, kind: p.kind, status: p.status, amountPaise: Number(p.amountPaise), providerOrderId: p.providerOrderId, providerPaymentId: p.providerPaymentId, at: (p.get('createdAt') as Date).toISOString() })),
+      payments: payments.map((p) => ({ id: p.id, kind: p.kind, status: p.status, amountPaise: Number(p.amountPaise), providerOrderId: p.providerOrderId, providerPaymentId: p.providerPaymentId, desk: isDeskPayment(p) || deskMethod(p) ? deskMethod(p) ?? 'CASH' : null, at: (p.get('createdAt') as Date).toISOString() })),
       activity,
       handovers: handovers.map((h) => ({
         type: h.type, odometerKm: h.odometerKm, fuelLevel: h.fuelLevel, helmets: h.helmets, papers: h.papers, papersReturned: h.papersReturned ?? null,

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import {
+  deskPaymentSchema,
   calendarQuerySchema, createCouponSchema, createVehicleModelSchema, createVehicleSchema, maintenanceSchema, monthQuerySchema, pricingRuleSchema,
   routeGuideInputSchema, updateVehicleSchema, uuid, vehicleDocumentSchema, vehicleModelPriceSchema, vehicleSpecsSchema, vehicleStatusSchema,
 } from '@valleyride/shared';
@@ -22,6 +23,9 @@ adminRouter.get('/admin/vehicles', ...staff, ctrl.vehicles);
 adminRouter.get('/admin/vehicles/:id', ...staff, validate({ params: idParams }), ctrl.vehicle);
 adminRouter.post('/admin/vehicles', ...admin, validate({ body: createVehicleSchema }), ctrl.createVehicle);
 adminRouter.patch('/admin/vehicles/:id', ...admin, validate({ params: idParams, body: updateVehicleSchema }), ctrl.updateVehicle);
+adminRouter.post('/admin/bookings/:id/desk-payment', ...staff, requireIdempotencyKey, validate({ params: idParams, body: deskPaymentSchema }), ctrl.deskPayment);
+adminRouter.post('/admin/bookings/:id/desk-refund/:paymentId', ...staff, validate({ params: idParams.extend({ paymentId: z.string().uuid() }), body: deskPaymentSchema }), ctrl.deskRefund);
+adminRouter.get('/admin/desk/holds', ...staff, ctrl.deskHolds);
 adminRouter.delete('/admin/vehicles/:id', ...admin, validate({ params: idParams }), ctrl.deleteVehicle);
 adminRouter.patch('/admin/vehicles/:id/location', ...admin, validate({ params: idParams, body: z.object({ locationId: uuid, reason: z.string().trim().min(3).max(300) }) }), ctrl.relocateVehicle);
 adminRouter.patch('/admin/vehicles/:id/status', ...staff, validate({ params: idParams, body: vehicleStatusSchema }), ctrl.setVehicleStatus);

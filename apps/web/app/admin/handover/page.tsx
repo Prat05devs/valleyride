@@ -2,16 +2,24 @@
 
 import Link from 'next/link';
 import { PageTitle, Panel } from '@/components/admin/ui';
-import { useDashboard } from '@/lib/admin';
+import { DeskPay } from '@/components/admin/desk-pay';
+import { useDashboard, useDeskHolds } from '@/lib/admin';
 import { shortName } from '@/lib/bikes';
-import { formatTime } from '@/lib/format';
+import { formatDateTime, formatTime } from '@/lib/format';
 
 export default function PickupsToday() {
   const { data: d } = useDashboard();
+  const { data: holds } = useDeskHolds();
   const list = (d?.pickups ?? []).filter((p) => p.status === 'CONFIRMED' || p.status === 'ONGOING');
   return (
     <>
       <PageTitle title="Pickups" sub="Today, all pickup points" />
+      {!!holds?.length && (
+        <section aria-label="Paying at the desk" className="flex flex-col gap-3">
+          <div><h2 className="m-0 text-xl font-normal">Not paid yet</h2><p className="m-0 mt-1 text-sm text-muted">Bikes held on the website right now. If the rider is at the desk, match the code on their phone, take the money and record it here. The others are paying online.</p></div>
+          {holds.map((h) => <DeskPay key={h.id} booking={h} who={<>{h.customer.name ?? h.customer.phone} · {shortName(h.model.name)} · {h.vehicle.registrationNo} · from {formatDateTime(h.startAt)}{h.customer.docs === 'missing' ? ' · documents missing' : ''}</>} />)}
+        </section>
+      )}
       <Panel className="py-2">
         {list.length === 0 && <p className="py-4 text-muted">No pickups today.</p>}
         {list.map((p) => (

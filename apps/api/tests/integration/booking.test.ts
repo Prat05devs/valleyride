@@ -3,6 +3,7 @@ import { QueryTypes } from 'sequelize';
 import { quote, splitInclusiveGst } from '@valleyride/shared';
 import { app, ids, loginAs, loginWith, newKey, request, signWebhook, TEST_PASSWORD, window } from './helpers';
 import { sequelize } from '../../src/db';
+import { invalidate } from '../../src/utils/cache';
 import { closeQueues } from '../../src/jobs/queue';
 import { videoCleanup } from '../../src/jobs/processors/videoCleanup';
 import { holdExpiry } from '../../src/jobs/processors/holdExpiry';
@@ -388,12 +389,16 @@ describe('pickup and return', () => {
     expect(signed).toMatchObject({ signed_method: 'PASSWORD', signed_on: 'RIDER_DEVICE', signed_phone: '+919800000050', signed_user_agent: 'test-browser', slip_file_key: `slips/${booking.id}/signed.pdf` });
 
     // The return needs the return video too. 657 km ridden, on time: 57 km × ₹6 = ₹342 incl. GST from the ₹5,000 deposit.
-    const back = { odometerKm: 1712, returnedAt: w.endAt, helmetsReturned: 2, papersReturned: true };
+    const back = { odometerKm: 1712, returnedAt: w.endAt, helmetsReturned: 2, papersReturned: true, refundMethod: 'UPI' };
     expect((await staff.post(`/api/v1/admin/bookings/${booking.id}/return`).set('Idempotency-Key', newKey()).send(back).expect(409)).body.error.code).toBe('VIDEO_NOT_CONFIRMED');
     await staff.post(`/api/v1/admin/bookings/${booking.id}/condition-video`).send({ handoverType: 'RETURN', action: 'STAFF_RECORDED' }).expect(200);
     const ret = await staff.post(`/api/v1/admin/bookings/${booking.id}/return`).set('Idempotency-Key', newKey()).send(back).expect(201);
     expect(ret.body.data.charges).toMatchObject({ kmRidden: 657, extraKm: 57, extraKmPaise: 28_983, taxPaise: 5_217, lateFeePaise: 0, helmetsPaise: 0, papersPaise: 0, refundPaise: 465_800 });
-    expect(ret.body.data.booking.status).toBe('DEPOSIT_SETTLED'); // the fake Razorpay processes refunds at once
+    expect(ret.body.data.booking.status).toBe('DEPOSIT_SETTLED');
+    // Paid online, but the deposit is handed back at the desk: recorded once, and never sent through Razorpay.
+    const refunds = await sequelize.query<any>(`SELECT status, amount_paise::int AS paise, provider_payment_id AS pid, raw FROM payments WHERE booking_id = :id AND kind = 'REFUND'`, { replacements: { id: booking.id }, type: QueryTypes.SELECT });
+    expect(refunds).toEqual([{ status: 'REFUNDED', paise: 465_800, pid: `desk_deposit_${booking.id}`, raw: expect.objectContaining({ reason: 'deposit', desk: expect.objectContaining({ method: 'UPI' }) }) }]);
+    expect((await agent.get('/api/v1/me/payments').expect(200)).body.data.lines[0]).toMatchObject({ kind: 'REFUND', atDesk: true, pending: false, note: 'Deposit refund · given back at the desk (UPI)' });
 
     const inv = await agent.get(`/api/v1/bookings/${booking.id}/invoice`).expect(200);
     expect(inv.body.data.final).toBe(true);
@@ -1348,5 +1353,87 @@ describe('time to pay on the website', () => {
     expect((await agent.post(`/api/v1/bookings/${b.id}/order`).expect(409)).body.error.code).toBe('COUPON_USED_UP');
     await agent.post(`/api/v1/bookings/${b.id}/coupon`).set('Idempotency-Key', newKey()).send({ code: null }).expect(200);
     await agent.post(`/api/v1/bookings/${b.id}/order`).expect(200);
+  });
+});
+
+describe('paying at the desk (owner, 21 December 2026)', () => {
+  const holdFor = async (phone: string, day: number) => {
+    const agent = await loginAs(phone);
+    const b = (await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send({ ...bookingBody('activa-125', window(day, 24)), payLater: true }).expect(201)).body.data.booking;
+    return { agent, b };
+  };
+  const payments = (id: string) => sequelize.query<any>(`SELECT id, kind, status, amount_paise::int AS paise, raw FROM payments WHERE booking_id = :id ORDER BY created_at`, { replacements: { id }, type: QueryTypes.SELECT });
+
+  it('staff take cash for a live hold once, even on a double click, and it becomes an ordinary confirmed booking', async () => {
+    const { agent, b } = await holdFor('+919800000940', 480);
+    const staff = await staffAgent('+919800000941');
+    const pay = (who: typeof agent, body: object = { method: 'CASH' }) => who.post(`/api/v1/admin/bookings/${b.id}/desk-payment`).set('Idempotency-Key', newKey()).send(body);
+
+    expect((await staff.get('/api/v1/admin/desk/holds').expect(200)).body.data.map((h: any) => h.code)).toContain(b.code);
+    await agent.get('/api/v1/admin/desk/holds').expect(403);
+    await pay(agent).expect(403);
+    await pay(staff, { method: 'CARD' }).expect(422);
+
+    const both = await Promise.all([pay(staff), pay(staff)]);
+    expect(both.filter((r) => r.status === 200).length).toBeGreaterThanOrEqual(1);
+    expect(both.every((r) => r.status === 200 || r.body.error.code === 'ALREADY_PAID')).toBe(true);
+    expect((await pay(staff).expect(409)).body.error.code).toBe('ALREADY_PAID');
+
+    const mine = (await agent.get(`/api/v1/bookings/${b.id}`).expect(200)).body.data;
+    expect(mine).toMatchObject({ status: 'CONFIRMED', pendingOrderId: null });
+    const rows = await payments(b.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: 'RENTAL', status: 'CAPTURED', paise: b.totalPaise });
+    expect((await agent.get(`/api/v1/bookings/${b.id}/handover`).expect(200)).body.data.paidAtDesk).toBe('CASH');
+    await agent.get(`/api/v1/bookings/${b.id}/slip.pdf`).expect(200);
+    expect((await staff.get('/api/v1/admin/desk/holds').expect(200)).body.data.map((h: any) => h.code)).not.toContain(b.code);
+  });
+
+  it('takes no money for a hold that has ended', async () => {
+    const { b } = await holdFor('+919800000942', 482);
+    const staff = await staffAgent('+919800000943');
+    await sequelize.query(`UPDATE bookings SET hold_expires_at = now() - interval '1 minute' WHERE id = :id`, { replacements: { id: b.id } });
+    expect((await staff.post(`/api/v1/admin/bookings/${b.id}/desk-payment`).set('Idempotency-Key', newKey()).send({ method: 'UPI' }).expect(409)).body.error.code).toBe('HOLD_ENDED');
+    expect(await payments(b.id)).toHaveLength(0);
+  });
+
+  it('keeps the refund of a cancelled desk booking open until staff hand it back', async () => {
+    const { agent, b } = await holdFor('+919800000944', 484);
+    const staff = await staffAgent('+919800000945');
+    await staff.post(`/api/v1/admin/bookings/${b.id}/desk-payment`).set('Idempotency-Key', newKey()).send({ method: 'UPI', reference: '4321' }).expect(200);
+    await agent.post(`/api/v1/bookings/${b.id}/cancel`).set('Idempotency-Key', newKey()).send({}).expect(200);
+    const refund = (await payments(b.id)).find((p) => p.kind === 'REFUND');
+    expect(refund).toMatchObject({ status: 'CREATED', paise: b.totalPaise });
+    expect((await agent.get('/api/v1/me/payments')).body.data.lines[0]).toMatchObject({ pending: true, note: 'Cancellation refund · collect it at the desk' });
+
+    const url = `/api/v1/admin/bookings/${b.id}/desk-refund/${refund.id}`;
+    await agent.post(url).send({ method: 'CASH' }).expect(403);
+    await staff.post(url).send({ method: 'CASH' }).expect(200);
+    await staff.post(url).send({ method: 'CASH' }).expect(200); // a second click changes nothing
+    expect((await payments(b.id)).filter((p) => p.kind === 'REFUND')).toMatchObject([{ status: 'REFUNDED' }]);
+    expect((await agent.get(`/api/v1/bookings/${b.id}`)).body.data.status).toBe('CANCELLED');
+  });
+
+  it('refunds an online payment that arrives after the desk already took the money', async () => {
+    const { agent, b } = await holdFor('+919800000946', 486);
+    const staff = await staffAgent('+919800000947');
+    await agent.put(`/api/v1/bookings/${b.id}/checkin`).send(CHECKIN).expect(200);
+    const order = (await agent.post(`/api/v1/bookings/${b.id}/order`).expect(200)).body.data.razorpayOrderId;
+    await staff.post(`/api/v1/admin/bookings/${b.id}/desk-payment`).set('Idempotency-Key', newKey()).send({ method: 'CASH' }).expect(200);
+    const { raw, signature } = signWebhook({ event: 'payment.captured', payload: { payment: { entity: { id: `pay_late_${b.code}`, order_id: order, amount: b.totalPaise, status: 'captured', currency: 'INR' } } } });
+    await request(app).post('/api/v1/webhooks/razorpay').set('Content-Type', 'application/json').set('X-Razorpay-Signature', signature).set('X-Razorpay-Event-Id', `evt_${newKey()}`).send(raw).expect(200);
+    const rows = await payments(b.id);
+    expect(rows.filter((p) => p.kind === 'REFUND')).toMatchObject([{ status: 'REFUNDED', paise: b.totalPaise }]);
+    expect((await agent.get(`/api/v1/bookings/${b.id}`)).body.data.status).toBe('CONFIRMED');
+  });
+
+  it('shows real demand per model: active units, on a ride now, going out in 24 hours', async () => {
+    await invalidate('fleet:demand');
+    const rows = (await request(app).get('/api/v1/fleet/demand').expect(200)).body.data;
+    const activa = rows.find((r: any) => r.vehicleModelId === fixture.model['activa-125']);
+    const [db] = await sequelize.query<any>(`SELECT (SELECT COUNT(*)::int FROM vehicles WHERE vehicle_model_id = :m AND status = 'ACTIVE') AS units,
+      (SELECT COUNT(*)::int FROM bookings WHERE vehicle_model_id = :m AND status = 'ONGOING') AS on_ride`, { replacements: { m: fixture.model['activa-125'] }, type: QueryTypes.SELECT });
+    expect(activa).toMatchObject({ units: db.units, onRideNow: db.on_ride });
+    expect(JSON.stringify(rows)).not.toMatch(/phone|userId|code/);
   });
 });

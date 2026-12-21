@@ -16,20 +16,18 @@ export default function DepositRefund() {
   if (!booking || !handover) return <Loading />;
   const r = handover.return;
   const c = r?.charges;
-  const settled = booking.status === 'DEPOSIT_SETTLED';
   const steps = [
     { done: !!r, title: 'Bike returned and inspected', sub: r ? fmtDateTime(r.at) : 'At the desk' },
-    { done: !!r, title: 'Refund sent through Razorpay', sub: r ? 'To the UPI or card you paid with' : 'After the inspection' },
-    { done: settled, title: settled ? 'Refund processed' : 'Reaches your account', sub: settled ? 'Your bank credits it to the account you paid from.' : "Your bank credits it. We'll notify you once it settles." },
+    { done: !!r, title: 'Deposit given back', sub: r ? 'At the desk, in cash or UPI' : 'At the desk, after the inspection' },
   ];
 
   return (
     <ScrollView style={{ backgroundColor: colors.canvas }} contentContainerStyle={{ padding: 20, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 30, gap: 14 }}>
       <Row><BackButton /><T v="title">Deposit refund</T></Row>
       <Card style={{ alignItems: 'center', gap: 6, paddingVertical: 24 }}>
-        <T v="label">Refunding to the account you paid from</T>
+        <T v="label">Given back at the desk, in cash or UPI</T>
         <T style={{ fontFamily: fonts.medium, fontSize: 36 }}>{inr(c?.refundPaise ?? booking.depositPaise, { decimals: 'always' })}</T>
-        <Tag label={settled ? 'Refunded' : r ? 'On its way' : 'After inspection'} tone={settled ? 'ink' : 'orange'} />
+        <Tag label={r ? 'Given back' : 'After inspection'} tone={r ? 'ink' : 'orange'} />
       </Card>
       <Card style={{ gap: 0 }}>
         {steps.map((s, i) => (

@@ -269,14 +269,14 @@ function Completed({ booking, model, ret, handover, refresh }: P) {
           {c.damagePaise > 0 && <Line label="Damage" value={minus(c.damagePaise)} />}
           <Divider />
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <T style={{ fontSize: 18 }}>{booking.status === 'DEPOSIT_SETTLED' ? 'Refunded to you' : 'Refunding to you'}</T>
+            <T style={{ fontSize: 18 }}>Given back at the desk</T>
             <T style={{ fontFamily: fonts.medium, fontSize: 24 }}>{inr(c.refundPaise, { decimals: 'always' })}</T>
           </View>
           {c.owedPaise > 0 && <Notice text={`Charges are ${inr(c.owedPaise, { decimals: 'always' })} more than the deposit. Our team will contact you.`} />}
         </Card>
       )}
       {!r && <Notice tone="field" icon="info" text="Our staff are finishing the return inspection." />}
-      <Button label="Track deposit refund" onPress={() => router.push({ pathname: '/deposit/[id]', params: { id: booking.id } })} />
+      <Button label="Deposit details" onPress={() => router.push({ pathname: '/deposit/[id]', params: { id: booking.id } })} />
       <Row gap={10}>
         <Button label="Invoice" variant="secondary" size="md" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/invoice/[id]', params: { id: booking.id } })} />
         <Button label="Rate your ride" variant="secondary" size="md" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/review/[id]', params: { id: booking.id } })} />

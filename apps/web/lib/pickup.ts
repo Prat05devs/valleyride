@@ -7,6 +7,8 @@ export interface HandoverView {
   pickup: HandoverDTO | null; return: HandoverDTO | null;
   video: { pickup: ConditionVideoDTO; return: ConditionVideoDTO };
   readiness: PickupReadiness; termsVersion: string;
+  /** Rent and deposit taken at the desk in cash or UPI, else null (paid online). */
+  paidAtDesk: 'CASH' | 'UPI' | null;
 }
 
 /**

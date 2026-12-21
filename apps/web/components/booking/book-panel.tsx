@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { api, ApiError } from '@/lib/api-client';
 import { BIKE_COPY, brandOf, shortName } from '@/lib/bikes';
 import { formatPaise } from '@/lib/format';
+import { DemandLine } from '@/components/fleet/demand-line';
 import { linesFromQuote, PriceSummary } from './price-summary';
 import { holdBike } from '@/lib/hold';
 import { defaultWindow, istInputToIso, offerReturn, windowError } from '@/lib/when';
@@ -77,7 +78,8 @@ export function BookPanel({ model, locations }: { model: VehicleModelDTO; locati
         )}
       </div>
       {!valid ? <Notice>{dateError}</Notice>
-        : free.data && <Notice>{units === 0 ? 'Fully booked on these dates' : `${units} free on your dates`}{q && q.tierPct > 0 ? ` · ${q.tierPct}% long-rental discount` : ''}</Notice>}
+        : free.data && <Notice>{units === 0 ? 'Fully booked on these dates' : units <= 3 ? `Only ${units} left for your dates` : `${units} free on your dates`}{q && q.tierPct > 0 ? ` · ${q.tierPct}% long-rental discount` : ''}</Notice>}
+      <DemandLine modelId={model.id} className="-mt-2 px-1" />
       {q && <PriceSummary p={linesFromQuote(q, couponOk ? q.couponCode : null)} />}
       <form className="flex flex-col gap-1.5" onSubmit={(e) => { e.preventDefault(); setCoupon(couponOk ? '' : couponInput.trim().toUpperCase()); if (couponOk) setCouponInput(''); }}>
         <div className="flex h-[52px] items-center gap-2 rounded-full bg-field py-1 pl-5 pr-1">
@@ -101,7 +103,7 @@ export function BookPanel({ model, locations }: { model: VehicleModelDTO; locati
       {(quote.isError || free.isError) && <div role="alert" className="text-sm text-orange-ink">Could not check the price or availability. <button type="button" className="underline" onClick={() => { void quote.refetch(); void free.refetch(); }}>Try again</button></div>}
       {(quote.isFetching || free.isFetching) && <p role="status" className="m-0 text-sm text-muted">Checking price and availability…</p>}
       <Button size="lg" disabled={!valid || !q || units === 0 || busy || quote.isFetching || free.isFetching || quote.isError || free.isError} onClick={book}>{busy ? 'Holding your bike…' : 'Continue to review'}</Button>
-      <span className="text-center text-sm text-muted">{q ? `${q.kmIncluded} km included · ` : ''}UPI, cards and net banking</span>
+      <span className="text-center text-sm text-muted">{q ? `${q.kmIncluded} km included · ` : ''}Pay online to reserve, or at the desk on the day</span>
       {WHATSAPP && (
         <a href={`https://wa.me/${WHATSAPP.replace(/\D/g, '')}?text=${encodeURIComponent(`Hi Valley Ride, I'd like to ask about the ${shortName(model.name)} from ${from.replace('T', ' ')} to ${to.replace('T', ' ')}.`)}`}
           target="_blank" rel="noreferrer" className="text-center text-[15px] underline">Questions? Ask us on WhatsApp</a>

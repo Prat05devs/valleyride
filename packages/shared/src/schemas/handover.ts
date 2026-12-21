@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { VEHICLE_PAPERS, VIDEO_ACTIONS, type SignMethod, type SignedOn, type VehiclePaper, type VideoStatus } from '../constants';
 import type { ReturnCharges } from '../policy';
+import { DESK_METHODS } from './booking';
 import { emergencyContactSchema } from './checkin';
 
 const photoKey = z.string().min(1).max(300);
@@ -65,6 +66,8 @@ export const returnHandoverSchema = z.object({
   papersReturned: z.boolean(),
   /** Decided at the desk with the owner; only charged when papersReturned is false. */
   papersChargePaise: z.number().int().min(0).default(0),
+  /** How the deposit was handed back at the desk (owner, 21 December 2026). */
+  refundMethod: z.enum(DESK_METHODS).default('CASH'),
 });
 export type ReturnHandoverInput = z.infer<typeof returnHandoverSchema>;
 

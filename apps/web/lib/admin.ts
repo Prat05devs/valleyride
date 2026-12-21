@@ -31,7 +31,7 @@ export interface AdminBooking extends BookingDTO {
   model: { slug: string; name: string; extraKmPaise: number; pricePerDayPaise: number };
   pickupLocation: string | null; returnLocation: string | null;
   documents: { id: string; type: string; numberMasked: string; status: string }[];
-  payments: { id: string; kind: string; status: string; amountPaise: number; providerOrderId: string | null; providerPaymentId: string | null; at: string }[];
+  payments: { id: string; kind: string; status: string; amountPaise: number; providerOrderId: string | null; providerPaymentId: string | null; desk: 'CASH' | 'UPI' | null; at: string }[];
   handovers: {
     type: 'PICKUP' | 'RETURN'; odometerKm: number; fuelLevel: number | null; helmets: number | null; papers: VehiclePaper[]; papersReturned: boolean | null;
     photos: number; damageNotes: string | null; signedAt: string | null; signedMethod: SignMethod | null; signedOn: SignedOn | null;
@@ -41,6 +41,8 @@ export interface AdminBooking extends BookingDTO {
 }
 
 export const useDashboard = () => useQuery({ queryKey: ['admin', 'dashboard'], queryFn: () => api.get<Dashboard>('/admin/dashboard'), refetchInterval: 60_000 });
+/** Bikes held right now and not paid yet; polled so a rider at the desk shows up within seconds. */
+export const useDeskHolds = () => useQuery({ queryKey: ['admin', 'desk-holds'], queryFn: () => api.get<CalendarRow[]>('/admin/desk/holds'), refetchInterval: 5000 });
 export const useFleet = () => useQuery({ queryKey: ['admin', 'vehicles'], queryFn: () => api.get<FleetVehicle[]>('/admin/vehicles') });
 export const useAdminBooking = (id: string, pollMs?: (b: AdminBooking | undefined) => number | false) =>
   useQuery({ queryKey: ['admin', 'booking', id], queryFn: () => api.get<AdminBooking>(`/admin/bookings/${id}`), refetchInterval: pollMs ? (q) => pollMs(q.state.data) : undefined });

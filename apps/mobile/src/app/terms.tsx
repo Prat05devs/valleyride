@@ -10,7 +10,7 @@ const SECTIONS = [
   { h: 'Cancellation', p: 'More than 24 hours before pickup, the full rental is refunded; within 24 hours, 50%. The deposit is always refunded.' },
   { h: 'At pickup', p: 'Bring your original driving licence and an ID proof. Staff take photos of the bike with you, and you sign the rental agreement in the app.' },
   { h: 'On the ride', p: 'Each booking includes a km allowance. Extra km and late returns are charged per the rates shown when you booked, including GST. Helmets are compulsory for rider and pillion.' },
-  { h: 'Return and deposit', p: 'Damage found at return is charged from the deposit after inspection. The rest of the deposit goes back to the card or UPI you paid with.' },
+  { h: 'Return and deposit', p: 'Damage found at return is charged from the deposit after inspection. The rest of the deposit is given back at the desk, in cash or UPI.' },
   { h: 'Your data', p: 'Document photos are stored privately on our server and are available to authorised staff for verification. We keep only the last 4 characters of the document number you enter. A photo may still show the full number; use a masked Aadhaar if you choose to upload Aadhaar.' },
 ];
 

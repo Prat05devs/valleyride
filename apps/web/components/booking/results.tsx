@@ -10,6 +10,7 @@ import { BIKE_COPY, bikePhoto } from '@/lib/bikes';
 import { formatPaise } from '@/lib/format';
 import { holdBike } from '@/lib/hold';
 import { cn } from '@/lib/utils';
+import { DemandLine } from '@/components/fleet/demand-line';
 import { CATEGORY_LABEL } from '@/components/fleet/vehicle-card';
 
 export interface Result { model: VehicleModelDTO; free: number; quote: Quote }
@@ -77,7 +78,8 @@ export function Results({ results, search, summary, tierHint }: {
               <span className="inline-flex h-7 items-center self-start rounded-full bg-field px-3 text-[13px]">{CATEGORY_LABEL[r.model.category]} · {BIKE_COPY[r.model.slug]?.tag}</span>
               <span className="text-[26px] tracking-[-0.3px]">{r.model.name}</span>
               <span className="text-[15px] text-muted">{r.quote.kmIncluded} km included · {formatPaise(r.model.extraKmPaise)}/km after · {formatPaise(r.model.depositPaise)} deposit</span>
-              <span className="text-sm text-orange-ink">{r.free <= 2 ? `Only ${r.free} left` : `${r.free} free`}</span>
+              <span className="text-sm text-orange-ink">{r.free <= 3 ? `Only ${r.free} left for your dates` : `${r.free} free`}</span>
+              <DemandLine modelId={r.model.id} />
             </div>
             <div className="flex min-w-0 flex-[1_1_200px] flex-col items-end gap-1 text-right">
               <span className="text-[28px] font-medium">{formatPaise(r.quote.totalPaise, true)}</span>

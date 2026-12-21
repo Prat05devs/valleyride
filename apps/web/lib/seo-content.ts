@@ -47,7 +47,7 @@ export function generalFaqs(models: VehicleModelDTO[]): Faq[] {
     },
     {
       q: 'Is there a security deposit for bike rental in Dehradun?',
-      a: `Yes. Valley Ride takes a refundable security deposit with the booking${deposits ? `, from ${deposits} depending on the bike` : ''}. After you return the bike to Dorm Hub and it is inspected, the deposit is refunded to the same UPI account or card you paid with. Only damage found at return is deducted.`,
+      a: `Yes. Valley Ride takes a refundable security deposit with the booking${deposits ? `, from ${deposits} depending on the bike` : ''}. After you return the bike to Dorm Hub and it is inspected, we give the deposit back at the desk, in cash or UPI. Extra kilometres, late return, missing items and damage found at return are deducted.`,
     },
     {
       q: 'Can I take a scooty from Dehradun to Mussoorie?',
@@ -63,7 +63,7 @@ export function generalFaqs(models: VehicleModelDTO[]): Faq[] {
     },
     {
       q: 'What is the minimum rental period? Can I rent a bike for a few hours?',
-      a: `The minimum booking at Valley Ride is ${MIN_HOURS} hours. Rent is charged per day, for each started 24 hours, so a half-day ride costs one day's rent. Pick the exact pickup and return times when you book.`,
+      a: `The minimum booking at Valley Ride is ${MIN_HOURS} hours. Rent is charged by the calendar day (21st to 24th is 3 days), with a one-day minimum, so a half-day ride costs one day's rent. Pick the exact pickup and return times when you book.`,
     },
     {
       q: 'Can I rent a bike monthly in Dehradun?',
@@ -79,7 +79,7 @@ export function generalFaqs(models: VehicleModelDTO[]): Faq[] {
     },
     {
       q: 'How do I pay for a bike rental?',
-      a: 'Pay online by UPI, debit or credit card through Razorpay. Your bike is held for 15 minutes while you pay. The rent, GST and the refundable deposit are paid together, so there is nothing to settle at the desk.',
+      a: 'Pay online by UPI, debit or credit card through Razorpay. Your bike is held for 15 minutes while you pay. The rent, GST and the refundable deposit are paid together. Paying online is the only way to reserve a bike ahead. On the pickup day you can also book on the website and pay in cash or UPI at the Dorm Hub desk, if a bike is still free.',
     },
     {
       q: 'What is the best time to ride in Dehradun and Mussoorie?',

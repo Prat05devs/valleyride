@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { use, useState } from 'react';
 import { ConditionVideoFile } from '@/components/admin/condition-video-file';
+import { DeskPay } from '@/components/admin/desk-pay';
 import { KV, Panel } from '@/components/admin/ui';
 import { Icon } from '@/components/brand/icon';
 import { Badge } from '@/components/ui/badge';
@@ -45,8 +46,15 @@ export default function AdminBookingPage({ params }: { params: Promise<{ id: str
     catch (e) { setError(e instanceof ApiError ? e.message : 'Could not cancel'); }
   }
 
+  async function refundGiven(paymentId: string, method: 'CASH' | 'UPI') {
+    setError(null);
+    try { await api.post(`/admin/bookings/${id}/desk-refund/${paymentId}`, { method }); await refetch(); }
+    catch (e) { setError(e instanceof ApiError ? e.message : 'Could not save'); }
+  }
+
   return (
     <>
+      {b.status === 'PENDING_PAYMENT' && b.holdExpiresAt && new Date(b.holdExpiresAt) > new Date() && <DeskPay booking={b} onPaid={() => void refetch()} />}
       <Link href="/admin/bookings" className="inline-flex h-10 items-center gap-2 self-start text-[15px]"><Icon name="back" size={18} />Calendar</Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3"><h1 className="m-0 text-[36px] font-medium tracking-[1px]">{b.code}</h1><Badge variant={b.status === 'CANCELLED' || b.status === 'EXPIRED' ? 'default' : b.status === 'PENDING_PAYMENT' ? 'orange' : 'ink'} className="h-8 text-sm">{b.status}</Badge></div>
@@ -59,7 +67,7 @@ export default function AdminBookingPage({ params }: { params: Promise<{ id: str
       </div>
       {cancelling && (
         <Panel title="Cancel this booking?">
-          <p className="m-0 text-[15px] text-muted">The cancellation policy applies: full rental refund more than 24 hours before pickup, 50% within 24 hours; the deposit is always refunded. The refund goes to the rider&apos;s card or UPI.</p>
+          <p className="m-0 text-[15px] text-muted">The cancellation policy applies: full rental refund more than 24 hours before pickup, 50% within 24 hours; the deposit is always refunded. The refund goes to the rider&apos;s card or UPI; money taken at the desk is handed back at the desk.</p>
           <label className="label">Reason (kept in the audit log)<input className="field" value={reason} onChange={(e) => setReason(e.target.value)} /></label>
           {error && <p role="alert" className="m-0 text-sm text-orange-ink">{error}</p>}
           <div className="flex gap-2"><Button onClick={cancel}>Cancel and refund</Button><Button variant="ghost" onClick={() => setCancelling(false)}>Keep booking</Button></div>
@@ -94,7 +102,7 @@ export default function AdminBookingPage({ params }: { params: Promise<{ id: str
           <KV k="GST" v={formatPaise(b.taxPaise, true)} />
           <KV k="Deposit" v={formatPaise(b.depositPaise, true)} />
           <div className="flex justify-between text-[15px] font-medium"><span>Total</span><span>{formatPaise(b.totalPaise, true)}</span></div>
-          {ret?.charges && <><KV k="Deducted at return" v={formatMinus(ret.charges.deductionPaise)} /><KV k="Deposit refund" v={formatPaise(ret.charges.refundPaise, true)} /></>}
+          {ret?.charges && <><KV k="Deducted at return" v={formatMinus(ret.charges.deductionPaise)} /><KV k="Deposit given back" v={formatPaise(ret.charges.refundPaise, true)} /></>}
         </Panel>
       </div>
       {videos && (videos.pickup.file || videos.return.file) && (
@@ -103,13 +111,21 @@ export default function AdminBookingPage({ params }: { params: Promise<{ id: str
           <ConditionVideoFile bookingId={id} type="RETURN" video={videos.return} />
         </Panel>
       )}
+      {b.payments.filter((p) => p.kind === 'REFUND' && p.desk && p.status !== 'REFUNDED').map((p) => (
+        <Panel key={p.id} title={`Hand back ${formatPaise(p.amountPaise, true)} at the desk`}>
+          <p className="m-0 text-[15px] text-muted">The rider paid at the desk and this booking was cancelled. Mark it once they have collected the money.</p>
+          <div className="flex flex-wrap gap-2">{(['CASH', 'UPI'] as const).map((m) => <Button key={m} variant={m === 'CASH' ? 'default' : 'field'} onClick={() => void refundGiven(p.id, m)}>{m === 'CASH' ? 'Given in cash' : 'Given by UPI'}</Button>)}</div>
+          {error && <p role="alert" className="m-0 text-sm text-orange-ink">{error}</p>}
+        </Panel>
+      ))}
       <Panel title="Payments" className="overflow-x-auto">
         <table className="w-full min-w-[680px] border-collapse text-sm">
           <thead><tr className="text-left text-[13px] text-muted"><th className="p-2.5 font-normal">Kind</th><th className="p-2.5 font-normal">Razorpay order</th><th className="p-2.5 font-normal">Payment / refund</th><th className="p-2.5 text-right font-normal">Amount</th><th className="p-2.5 font-normal">Status</th><th className="p-2.5 font-normal">When</th></tr></thead>
           <tbody>
             {b.payments.map((p) => (
               <tr key={p.id} className="border-t border-line">
-                <td className="px-2.5 py-3">{KIND[p.kind] ?? p.kind}</td><td className="px-2.5 py-3 text-muted">{short(p.providerOrderId)}</td><td className="px-2.5 py-3 text-muted">{short(p.providerPaymentId)}</td>
+                <td className="px-2.5 py-3">{KIND[p.kind] ?? p.kind}</td>{p.desk ? <td colSpan={2} className="px-2.5 py-3 text-muted">At the desk · {p.desk === 'UPI' ? 'UPI' : 'cash'}</td>
+                  : <><td className="px-2.5 py-3 text-muted">{short(p.providerOrderId)}</td><td className="px-2.5 py-3 text-muted">{short(p.providerPaymentId)}</td></>}
                 <td className="px-2.5 py-3 text-right font-medium">{p.kind === 'REFUND' ? '−' : ''}{formatPaise(p.amountPaise, true)}</td>
                 <td className="px-2.5 py-3"><span className={`inline-flex h-[26px] items-center rounded-full px-2.5 text-xs ${p.status === 'CAPTURED' || p.status === 'REFUNDED' ? 'bg-ink text-surface' : p.status === 'FAILED' && p.kind !== 'REFUND' ? 'bg-field text-muted' : 'bg-orange-tint text-orange-ink'}`}>{p.kind === 'REFUND' && p.status === 'FAILED' ? 'FAILED · retry in Razorpay' : p.status}</span></td>
                 <td className="px-2.5 py-3 text-muted">{formatDateTime(p.at)}</td>

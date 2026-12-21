@@ -38,7 +38,9 @@ test.describe('staff and admin console', () => {
     await page.goto(`/admin/returns/${booking.id}`);
     await page.getByLabel(/Odometer at return/).fill(String(odo + km + 100));
     await expect(page.getByText('Extra km 100 ×')).toBeVisible();
-    await page.getByRole('button', { name: /Complete return · refund/ }).click();
+    // The deposit is handed back at the desk; staff confirm it before completing.
+    await page.getByRole('checkbox', { name: /given to the rider in cash/ }).check();
+    await page.getByRole('button', { name: 'Complete return' }).click();
     await expect(page.getByText('DEPOSIT_SETTLED')).toBeVisible({ timeout: 20_000 });
     expect(errors).toEqual([]);
     await rider.close();

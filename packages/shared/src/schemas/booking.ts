@@ -71,3 +71,18 @@ export interface BookingDTO {
   /** GET /bookings/:id only: the unpaid Razorpay order while the hold lasts, so the app can resume paying. */
   pendingOrderId?: string | null;
 }
+
+/**
+ * Paying at the Dorm Hub desk (owner, 21 December 2026). Only online payment reserves a bike ahead. At the desk the rider
+ * still books on the website; staff record cash or UPI on that live hold (the rider shows the booking code).
+ */
+export const DESK_METHODS = ['CASH', 'UPI'] as const;
+export const deskPaymentSchema = z.object({
+  method: z.enum(DESK_METHODS),
+  /** UPI reference or receipt number, so the till can be matched later. */
+  reference: z.string().trim().max(60).optional(),
+});
+export type DeskPaymentInput = z.infer<typeof deskPaymentSchema>;
+
+/** Live, real counts per model for honest "only N left" hints; never invented. */
+export interface ModelDemandDTO { vehicleModelId: string; units: number; onRideNow: number; goingOutNext24h: number }
