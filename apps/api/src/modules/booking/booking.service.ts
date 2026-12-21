@@ -1,4 +1,4 @@
-import { QueryTypes, Transaction } from 'sequelize';
+import { Op, QueryTypes, Transaction } from 'sequelize';
 import { addMinutes } from 'date-fns';
 import { sequelize, Booking, BookingCheckin, VehicleModel, Coupon, Payment, CustomerDocument } from '../../db';
 import { cancellationRefund, ACTIVE_STATUSES, type CreateBookingInput } from '@valleyride/shared';
@@ -33,6 +33,9 @@ export async function assertDocumentsOnFile(userId: string) {
     throw new AppError(409, 'DOCUMENTS_REQUIRED', `Upload ${what} in Documents before booking. It takes a minute.`, { missing });
   }
 }
+
+/** Unpaid holds one rider may have at once (website holds have no payment order until Pay). */
+export const MAX_OPEN_HOLDS = 3;
 
 export const bookingService = {
   /** Free units per model for a window, as used by GET /availability. */
@@ -78,6 +81,12 @@ export const bookingService = {
       }
       const scopedKey = createHash('sha256').update(`${userId}:rental:${previous.id}:${idempotencyKey}`).digest('hex');
       return { booking: previous, order: input.payLater ? null : await paymentService.createOrder(previous, scopedKey) };
+    }
+    // Website holds no longer wait for a payment order, so cap unpaid holds per rider: nobody can tie up the fleet
+    // by holding bike after bike without paying (3 allows a small group booking on one account).
+    const openHolds = await Booking.count({ where: { userId, status: 'PENDING_PAYMENT', holdExpiresAt: { [Op.gt]: new Date() } } });
+    if (openHolds >= MAX_OPEN_HOLDS) {
+      throw new AppError(409, 'TOO_MANY_HOLDS', 'You already have bikes on hold. Finish paying for one, or wait 15 minutes for the holds to end.');
     }
     await assertDeskWindow(input.startAt, input.endAt, input.pickupLocationId, input.returnLocationId);
     const model = await VehicleModel.findByPk(input.vehicleModelId);
@@ -199,6 +208,10 @@ export const bookingService = {
     await assertDocumentsOnFile(userId);
     const existing = await this.pendingOrderId(id);
     if (existing) return { razorpayOrderId: existing };
+    // A limited coupon may have been used up by someone else since this hold was made.
+    if (booking.couponCode && !(await Coupon.findValid(booking.couponCode))) {
+      throw new AppError(409, 'COUPON_USED_UP', `The coupon ${booking.couponCode} has just been used up. Remove it in step 2 to continue.`);
+    }
     assertPaymentsAvailable();
     const key = createHash('sha256').update(`${userId}:rental:${id}:pay:${booking.totalPaise}`).digest('hex');
     return { razorpayOrderId: (await paymentService.createOrder(booking, key)).id };

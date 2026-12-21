@@ -1311,3 +1311,42 @@ describe('ratings and testimonials (owner, 21 December 2026)', () => {
 async function customerCannotSeeAdminReviews(agent: Awaited<ReturnType<typeof loginAs>>) {
   await agent.get('/api/v1/admin/reviews').expect(403);
 }
+
+describe('unpaid holds', () => {
+  it('lets one rider hold at most 3 bikes without paying, so nobody can tie up the fleet', async () => {
+    const agent = await loginAs('+919800000920');
+    const hold = (d: number) => agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send({ ...bookingBody('activa-125', window(d, 24)), payLater: true });
+    for (const d of [460, 461, 462]) await hold(d).expect(201);
+    expect((await hold(463).expect(409)).body.error.code).toBe('TOO_MANY_HOLDS');
+    const mine = (await agent.get('/api/v1/bookings').expect(200)).body.data;
+    await agent.post(`/api/v1/bookings/${mine[0].id}/cancel`).set("Idempotency-Key", newKey()).send({}).expect(200);
+    await hold(463).expect(201);
+  });
+});
+
+describe('time to pay on the website', () => {
+  it('gives up to 10 more minutes after the details are saved, never past 30 minutes from the hold', async () => {
+    const agent = await loginAs('+919800000930');
+    const b = (await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send({ ...bookingBody('activa-125', window(470, 24)), payLater: true }).expect(201)).body.data.booking;
+    await sequelize.query(`UPDATE bookings SET hold_expires_at = now() + interval '2 minutes' WHERE id = :id`, { replacements: { id: b.id } });
+    await agent.put(`/api/v1/bookings/${b.id}/checkin`).send(CHECKIN).expect(200);
+    let left = (new Date((await agent.get(`/api/v1/bookings/${b.id}`)).body.data.holdExpiresAt).getTime() - Date.now()) / 60_000;
+    expect(left).toBeGreaterThan(9); expect(left).toBeLessThanOrEqual(10);
+    await sequelize.query(`UPDATE bookings SET created_at = now() - interval '27 minutes', hold_expires_at = now() + interval '1 minute' WHERE id = :id`, { replacements: { id: b.id } });
+    await agent.put(`/api/v1/bookings/${b.id}/checkin`).send(CHECKIN).expect(200);
+    left = (new Date((await agent.get(`/api/v1/bookings/${b.id}`)).body.data.holdExpiresAt).getTime() - Date.now()) / 60_000;
+    expect(left).toBeGreaterThan(2); expect(left).toBeLessThanOrEqual(3);
+  });
+
+  it('stops payment when a limited coupon was used up by someone else during the hold', async () => {
+    await sequelize.query(`INSERT INTO coupons (code, percent_off, max_uses) VALUES ('ONEONLY', 10, 1)`);
+    const agent = await loginAs('+919800000931');
+    const b = (await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send({ ...bookingBody('activa-125', window(472, 24)), couponCode: 'ONEONLY', payLater: true }).expect(201)).body.data.booking;
+    expect(b.couponCode).toBe('ONEONLY');
+    await agent.put(`/api/v1/bookings/${b.id}/checkin`).send(CHECKIN).expect(200);
+    await sequelize.query(`UPDATE coupons SET used = 1 WHERE code = 'ONEONLY'`);
+    expect((await agent.post(`/api/v1/bookings/${b.id}/order`).expect(409)).body.error.code).toBe('COUPON_USED_UP');
+    await agent.post(`/api/v1/bookings/${b.id}/coupon`).set('Idempotency-Key', newKey()).send({ code: null }).expect(200);
+    await agent.post(`/api/v1/bookings/${b.id}/order`).expect(200);
+  });
+});

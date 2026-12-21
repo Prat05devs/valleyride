@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import type { LocationDTO, RouteGuideDTO, VehicleModelDTO } from '@valleyride/shared';
 import { BookPanel } from '@/components/booking/book-panel';
 import { ModelSpecs } from '@/components/fleet/model-specs';
@@ -17,7 +17,13 @@ async function getModel(slug: string) {
   try {
     return await api.get<VehicleModelDTO>(`/vehicle-models/${encodeURIComponent(slug)}`);
   } catch (e) {
-    if (e instanceof ApiError && e.status === 404) notFound();
+    if (e instanceof ApiError && e.status === 404) {
+      // A real model with no bikes at the property right now (not arrived, all retired): send visitors from old links
+      // and search results to the bikes they can book, instead of a dead end. Unknown slugs stay 404.
+      const all = await api.get<VehicleModelDTO[]>('/vehicle-models?all=1', { next: { revalidate: 300 } }).catch(() => [] as VehicleModelDTO[]);
+      if (all.some((m) => m.slug === slug)) redirect('/fleet') // temporary: the page comes back when a bike is added;
+      notFound();
+    }
     throw e;
   }
 }

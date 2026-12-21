@@ -140,7 +140,7 @@ export function Checkout({ bookingId }: { bookingId: string }) {
                   <span>Before you pay, add {docsMissing.map((m) => (m === 'DL' ? 'your driving licence' : 'an ID (Aadhaar photo or passport)')).join(' and ')}. A driving licence is required to rent any bike or scooter. <span className="underline">Add now</span></span></Link>)}
             {detailsDone && <span role="status" className="flex items-center gap-2 text-[15px]"><Icon name="check" size={18} />Details saved</span>}
           </section>
-          {me && <CheckinForm bookingId={bookingId} mobile={me.phone} submitLabel="Save and continue" docsNext={`/checkout/${bookingId}`} />}
+          {me && <CheckinForm bookingId={bookingId} mobile={me.phone} submitLabel="Save and continue" docsNext={`/checkout/${bookingId}`} onSaved={() => void qc.invalidateQueries({ queryKey: ['booking', bookingId] })} />}
           <section className="flex flex-col gap-3.5 rounded-sheet bg-surface p-7">
             {step(2, 'Coupon')}
             <div className="flex h-[58px] max-w-[520px] items-center gap-2.5 rounded-full bg-field py-1.5 pl-5 pr-1.5">

@@ -15,12 +15,18 @@ export async function holdBike(o: { modelId: string; pickup: string; returnTo: s
   const body = { vehicleModelId: o.modelId, pickupLocationId: o.pickup, returnLocationId: o.returnTo || o.pickup, startAt: istInputToIso(o.from), endAt: istInputToIso(o.to), expectedPayNowPaise: o.expectedPayNowPaise, couponCode: o.couponCode || undefined, payLater: true };
   const fingerprint = JSON.stringify(body);
   const slot = 'valleyride:booking-attempt';
-  let attempt: { fingerprint: string; key: string } | null = null;
+  let attempt: { fingerprint: string; key: string; bookingId?: string } | null = null;
   try { attempt = JSON.parse(sessionStorage.getItem(slot) ?? 'null'); } catch { /* private browser storage may be unavailable */ }
-  if (!attempt || attempt.fingerprint !== fingerprint) attempt = { fingerprint, key: newIdempotencyKey() };
+  if (!attempt || attempt.fingerprint !== fingerprint) {
+    // The rider changed the trip: let go of the hold this browser made for the old one, but only while it is still
+    // unpaid and payment was never opened on it. Holds per rider are capped, so changing dates must not use them up.
+    if (attempt?.bookingId) await releaseAbandonedHold(attempt.bookingId);
+    attempt = { fingerprint, key: newIdempotencyKey() };
+  }
   try { sessionStorage.setItem(slot, JSON.stringify(attempt)); } catch { /* in-memory attempt still works */ }
   try {
     const res = await api.post<{ booking: BookingDTO; razorpayOrderId: string | null }>('/bookings', body, { idempotencyKey: attempt.key });
+    try { sessionStorage.setItem(slot, JSON.stringify({ ...attempt, bookingId: res.booking.id })); } catch { /* unavailable storage */ }
     return res.booking.id;
   } catch (e) {
     // Not logged in → log in; no licence or ID on file → Documents. Both come back to this page with the same trip.
@@ -35,4 +41,11 @@ export async function holdBike(o: { modelId: string; pickup: string; returnTo: s
     if (e instanceof ApiError && ['QUOTE_CHANGED', 'HOLD_EXPIRED'].includes(e.code)) { try { sessionStorage.removeItem(slot); } catch { /* unavailable storage */ } }
     throw e;
   }
+}
+
+async function releaseAbandonedHold(bookingId: string) {
+  try {
+    const b = await api.get<BookingDTO>(`/bookings/${bookingId}`);
+    if (b.status === 'PENDING_PAYMENT' && !b.pendingOrderId) await api.post(`/bookings/${bookingId}/cancel`, {}, { idempotencyKey: newIdempotencyKey() });
+  } catch { /* already gone, or not ours: nothing to release */ }
 }
