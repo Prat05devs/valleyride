@@ -30,7 +30,8 @@ export function defaultWindow() {
   const nowIst = new Date(Date.now() + IST_MS);
   const day = new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate() + 1, 9, 0));
   const start = day.toISOString().slice(0, 16);
-  const end = new Date(day.getTime() + 3 * 86_400_000).toISOString().slice(0, 16);
+  // One day by default (most riders take 1–2 days); longer-rental offers are shown as options, never pre-selected.
+  const end = new Date(day.getTime() + 86_400_000).toISOString().slice(0, 16);
   return { from: start, to: end };
 }
 

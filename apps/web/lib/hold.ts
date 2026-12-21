@@ -8,10 +8,11 @@ export const newIdempotencyKey = () => `w-${crypto.randomUUID()}`;
 
 /**
  * Holds a bike for 15 minutes (POST /bookings) and returns the booking id for /checkout/[bookingId].
- * Not logged in → /login, no licence or ID uploaded → /account/documents; both send the rider back afterwards.
+ * payLater: the hold is made without a Razorpay order; checkout asks for the rider's details first, then
+ * POST /bookings/:id/order opens payment. Not logged in → /login, no licence or ID uploaded → /account/documents; both send the rider back afterwards.
  */
-export async function holdBike(o: { modelId: string; pickup: string; returnTo: string; from: string; to: string; expectedPayNowPaise?: number }) {
-  const body = { vehicleModelId: o.modelId, pickupLocationId: o.pickup, returnLocationId: o.returnTo || o.pickup, startAt: istInputToIso(o.from), endAt: istInputToIso(o.to), expectedPayNowPaise: o.expectedPayNowPaise };
+export async function holdBike(o: { modelId: string; pickup: string; returnTo: string; from: string; to: string; expectedPayNowPaise?: number; couponCode?: string }) {
+  const body = { vehicleModelId: o.modelId, pickupLocationId: o.pickup, returnLocationId: o.returnTo || o.pickup, startAt: istInputToIso(o.from), endAt: istInputToIso(o.to), expectedPayNowPaise: o.expectedPayNowPaise, couponCode: o.couponCode || undefined, payLater: true };
   const fingerprint = JSON.stringify(body);
   const slot = 'valleyride:booking-attempt';
   let attempt: { fingerprint: string; key: string } | null = null;
@@ -19,7 +20,7 @@ export async function holdBike(o: { modelId: string; pickup: string; returnTo: s
   if (!attempt || attempt.fingerprint !== fingerprint) attempt = { fingerprint, key: newIdempotencyKey() };
   try { sessionStorage.setItem(slot, JSON.stringify(attempt)); } catch { /* in-memory attempt still works */ }
   try {
-    const res = await api.post<{ booking: BookingDTO; razorpayOrderId: string }>('/bookings', body, { idempotencyKey: attempt.key });
+    const res = await api.post<{ booking: BookingDTO; razorpayOrderId: string | null }>('/bookings', body, { idempotencyKey: attempt.key });
     return res.booking.id;
   } catch (e) {
     // Not logged in → log in; no licence or ID on file → Documents. Both come back to this page with the same trip.

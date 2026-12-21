@@ -52,8 +52,10 @@ export default async function VehicleModelPage({ params }: { params: Promise<{ s
       <SiteHeader active="fleet" />
       <main className="mx-auto flex max-w-[1280px] flex-col gap-6 px-4 pt-6 sm:px-6">
         <nav aria-label="Breadcrumb" className="flex gap-2 text-[15px] text-muted"><Link href="/fleet" className="underline">Fleet</Link><span aria-hidden="true">/</span><span className="text-ink">{shortName(m.name)}</span></nav>
-        <div className="flex flex-wrap items-start gap-6">
-          <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
+        {/* Phones: photo and key facts, then booking, then the long read. Desktop: booking on the right; it scrolls with the
+            page (not sticky), because the panel is taller than the screen and the Pay button must never be out of reach. */}
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_1fr] lg:gap-x-6">
+          <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
             <div className="flex h-[min(520px,70vw)] items-center justify-center rounded-[40px] bg-surface">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={bikePhoto(m)} alt={`${m.name} on rent in Dehradun`} fetchPriority="high" className="h-[88%] w-[86%] object-contain" />
@@ -61,6 +63,11 @@ export default async function VehicleModelPage({ params }: { params: Promise<{ s
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(180px,100%),1fr))] gap-3">
               {facts.map(([big, small]) => <div key={small} className="rounded-card bg-surface p-5"><div className="text-2xl font-medium">{big}</div><div className="text-[15px] text-muted">{small}</div></div>)}
             </div>
+          </div>
+          <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            <Suspense fallback={<div>Loading booking options…</div>}><BookPanel model={m} locations={locations} /></Suspense>
+          </div>
+          <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-2">
             {m.specs ? <ModelSpecs name={shortName(m.name)} specs={m.specs} goodFor={goodFor} use={BIKE_COPY[m.slug]?.use} /> : (
               <div className="flex flex-col gap-3 rounded-[36px] bg-surface p-7">
                 <h2 className="m-0 text-[26px] font-normal">Good for</h2>
@@ -73,7 +80,6 @@ export default async function VehicleModelPage({ params }: { params: Promise<{ s
               </div>
             )}
           </div>
-          <Suspense fallback={<div>Loading booking options…</div>}><BookPanel model={m} locations={locations} /></Suspense>
         </div>
       </main>
     </div>

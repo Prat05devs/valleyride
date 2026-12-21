@@ -1206,3 +1206,108 @@ describe('physical fleet operations', () => {
     await agent.get(`/api/v1/bookings/${booking.id}`).expect(200);
   });
 });
+
+describe('website booking order (owner, 21 December 2026)', () => {
+  it('holds without a payment order, takes the rider details during the hold, then makes the order', async () => {
+    const agent = await loginAs('+919800000901');
+    const res = await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send({ ...bookingBody('activa-125', window(450, 72)), payLater: true }).expect(201);
+    const { booking, razorpayOrderId } = res.body.data;
+    expect(razorpayOrderId).toBeNull();
+    expect(booking.status).toBe('PENDING_PAYMENT');
+    expect(booking.billableDays).toBe(3);
+
+    const early = await agent.post(`/api/v1/bookings/${booking.id}/order`).expect(409);
+    expect(early.body.error.code).toBe('CHECKIN_REQUIRED');
+    await agent.put(`/api/v1/bookings/${booking.id}/checkin`).send(CHECKIN).expect(200);
+    const o1 = (await agent.post(`/api/v1/bookings/${booking.id}/order`).expect(200)).body.data.razorpayOrderId;
+    expect(o1).toMatch(/^order_test_/);
+    const o2 = (await agent.post(`/api/v1/bookings/${booking.id}/order`).expect(200)).body.data.razorpayOrderId;
+    expect(o2).toBe(o1); // reloading checkout reuses the order
+    await capture(o1, booking.totalPaise);
+    expect((await agent.get(`/api/v1/bookings/${booking.id}`).expect(200)).body.data.status).toBe('CONFIRMED');
+
+    const other = await loginAs('+919800000902');
+    await other.post(`/api/v1/bookings/${booking.id}/order`).expect(404);
+  });
+
+  it('accepts an Aadhaar photo without the number, but a licence still needs its number', async () => {
+    const agent = await loginAs('+919800000903', { documents: false });
+    const file = async (type: string) => (await agent.post('/api/v1/kyc/documents/presign').send({ type, contentType: 'image/jpeg' }).expect(200)).body.data.fileKey;
+    const aadhaarKey = await file('AADHAAR');
+    const a = await agent.post('/api/v1/kyc/documents').send({ type: 'AADHAAR', fileKey: aadhaarKey }).expect(201);
+    expect(a.body.data.numberMasked).toBe('');
+    const dlKey = await file('DL');
+    await agent.post('/api/v1/kyc/documents').send({ type: 'DL', fileKey: dlKey }).expect(422);
+    await agent.post('/api/v1/kyc/documents').send({ type: 'DL', number: 'UK07 20190012345', fileKey: dlKey }).expect(201);
+    await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send({ ...bookingBody('activa-125', window(452, 24)), payLater: true }).expect(201);
+  });
+
+  it('lists only models with an active unit, lets the admin fix the odometer and remove a unit with no bookings', async () => {
+    const admin = await adminAgent('+919800000904');
+    const m = await admin.post('/api/v1/admin/vehicle-models').send({ name: 'Bajaj Dominar 400', category: 'MOTORCYCLE', engineCc: 373, pricePerDayPaise: 149_900, depositPaise: 500_000, kmPerDay: 200, extraKmPaise: 500 }).expect(201);
+    const slug = m.body.data.slug as string;
+    const publicSlugs = async () => (await request(app).get('/api/v1/vehicle-models').expect(200)).body.data.map((x: any) => x.slug);
+    expect(await publicSlugs()).not.toContain(slug);
+    expect((await request(app).get('/api/v1/vehicle-models?all=1').expect(200)).body.data.map((x: any) => x.slug)).toContain(slug);
+    await request(app).get(`/api/v1/vehicle-models/${slug}`).expect(404);
+
+    const v = await admin.post('/api/v1/admin/vehicles').send({ vehicleModelId: m.body.data.id, registrationNo: 'UK07 DM 4001', homeLocationId: fixture.locations[0], odometerKm: 50 }).expect(201);
+    expect(await publicSlugs()).toContain(slug);
+    const odo = await admin.patch(`/api/v1/admin/vehicles/${v.body.data.id}`).send({ odometerKm: 1234 }).expect(200);
+    expect(odo.body.data.odometerKm).toBe(1234);
+
+    await admin.delete(`/api/v1/admin/vehicles/${v.body.data.id}`).expect(204);
+    expect(await publicSlugs()).not.toContain(slug);
+    await admin.get(`/api/v1/admin/vehicles/${v.body.data.id}`).expect(404);
+
+    const staff = await staffAgent('+919800000905');
+    const busy = (await admin.get('/api/v1/admin/vehicles').expect(200)).body.data.find((x: any) => x.registrationNo !== 'UK07 DM 4001' && x.model.slug === 'activa-125');
+    await staff.delete(`/api/v1/admin/vehicles/${busy.id}`).expect(403);
+    const anyBooked = (await sequelize.query<{ vehicle_id: string }>('SELECT vehicle_id FROM bookings LIMIT 1', { type: QueryTypes.SELECT }))[0]!;
+    expect((await admin.delete(`/api/v1/admin/vehicles/${anyBooked.vehicle_id}`).expect(409)).body.error.code).toBe('HAS_BOOKINGS');
+  });
+
+  it('signs up with a name when the website sends one', async () => {
+    const agent = request.agent(app);
+    await agent.post('/api/v1/auth/register').send({ phone: '+919800000906', password: TEST_PASSWORD, fullName: '  Asha Negi ' }).expect(201);
+    expect((await agent.get('/api/v1/me').expect(200)).body.data.fullName).toBe('Asha Negi');
+  });
+});
+
+describe('ratings and testimonials (owner, 21 December 2026)', () => {
+  it('takes stars after the return, shows only consented reviews picked by an admin, with first name and initial', async () => {
+    const { agent, booking } = await confirmedBooking('+919800000910', 'activa-125', window(455, 24));
+    await agent.put(`/api/v1/bookings/${booking.id}/review`).send({ rating: 5 }).expect(409); // not returned yet
+    await agent.patch('/api/v1/me').send({ fullName: 'Kavya Rawat Bisht' }).expect(200);
+    await sequelize.query(`UPDATE bookings SET status = 'COMPLETED' WHERE id = :id`, { replacements: { id: booking.id } });
+    await agent.put(`/api/v1/bookings/${booking.id}/review`).send({ comment: 'no stars' }).expect(422);
+
+    const r = await agent.put(`/api/v1/bookings/${booking.id}/review`).send({ rating: 5, tags: ['Quick pickup'], comment: 'Smooth ride to Mussoorie' }).expect(200);
+    expect(r.body.data).toMatchObject({ rating: 5, publicOk: false });
+    expect((await agent.get('/api/v1/me/reviews').expect(200)).body.data).toEqual([{ bookingId: booking.id, rating: 5 }]);
+
+    const admin = await adminAgent('+919800000911');
+    const staff = await staffAgent('+919800000912');
+    const listed = (await staff.get('/api/v1/admin/reviews').expect(200)).body.data;
+    const mine = listed.reviews.find((x: any) => x.booking.id === booking.id);
+    expect(mine).toMatchObject({ rating: 5, publicOk: false, featured: false, rider: { name: 'Kavya Rawat Bisht' } });
+    expect(listed.summary.count).toBeGreaterThan(0);
+    await staff.patch(`/api/v1/admin/reviews/${mine.id}`).send({ featured: true }).expect(403);
+    expect((await admin.patch(`/api/v1/admin/reviews/${mine.id}`).send({ featured: true }).expect(409)).body.error.code).toBe('NO_CONSENT');
+
+    await agent.put(`/api/v1/bookings/${booking.id}/review`).send({ rating: 5, tags: ['Quick pickup'], comment: 'Smooth ride to Mussoorie', publicOk: true }).expect(200);
+    await admin.patch(`/api/v1/admin/reviews/${mine.id}`).send({ featured: true }).expect(200);
+    const site = (await request(app).get('/api/v1/reviews').expect(200)).body.data;
+    expect(site).toContainEqual(expect.objectContaining({ name: 'Kavya B.', rating: 5, comment: 'Smooth ride to Mussoorie', model: expect.stringContaining('Activa') }));
+    expect(JSON.stringify(site)).not.toContain('919800000910');
+
+    // Withdrawing consent takes it off the website at once.
+    await agent.put(`/api/v1/bookings/${booking.id}/review`).send({ rating: 4, publicOk: false }).expect(200);
+    expect((await request(app).get('/api/v1/reviews').expect(200)).body.data.some((t: any) => t.name === 'Kavya B.')).toBe(false);
+    await customerCannotSeeAdminReviews(agent);
+  });
+});
+
+async function customerCannotSeeAdminReviews(agent: Awaited<ReturnType<typeof loginAs>>) {
+  await agent.get('/api/v1/admin/reviews').expect(403);
+}

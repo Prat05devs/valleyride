@@ -38,7 +38,7 @@ function Documents() {
         <DocCard title="Driving licence" types={['DL']} current={data?.find((d) => d.type === 'DL')} />
         <DocCard title="ID proof" types={['AADHAAR', 'PASSPORT']} current={data?.find((d) => d.type !== 'DL')} />
       </div>}
-      <div className="flex items-center gap-3 rounded-card bg-surface px-[22px] py-[18px] text-[15px] text-muted"><Icon name="lock" />Files are private and available to authorised staff. Typed ID numbers are masked; photos may show the full number. Use a masked Aadhaar if you upload Aadhaar.</div>
+      <div className="flex items-center gap-3 rounded-card bg-surface px-[22px] py-[18px] text-[15px] text-muted"><Icon name="lock" />Files are private and available to authorised staff. Typed ID numbers are masked; photos may show the full number. For Aadhaar a photo is enough (a masked Aadhaar is best).</div>
     </>
   );
 }
@@ -61,7 +61,7 @@ function DocCard({ title, types, current }: { title: string; types: DocType[]; c
       const p = await api.post<PresignedUpload>('/kyc/documents/presign', { type, contentType });
       const put = await fetch(p.uploadUrl, { method: 'PUT', headers: p.headers, body: file });
       if (!put.ok) throw new Error('The upload did not finish. Please try again.');
-      await api.post('/kyc/documents', { type, number, fileKey: p.fileKey });
+      await api.post('/kyc/documents', { type, number: type === 'AADHAAR' ? undefined : number, fileKey: p.fileKey });
       setFile(null); setNumber(''); setReplacing(false);
       await qc.invalidateQueries({ queryKey: ['kyc'] });
     } catch (e) { setError(e instanceof ApiError && e.details ? 'Check the number and try again.' : (e as Error).message); } finally { setBusy(false); }
@@ -71,21 +71,21 @@ function DocCard({ title, types, current }: { title: string; types: DocType[]; c
     : current.status === 'VERIFIED' ? <Badge className="gap-1.5"><Icon name="check" size={16} />Verified</Badge>
       : current.status === 'PENDING' ? <Badge>In review</Badge>
         : <Badge variant="orange" className="gap-1.5"><span className="h-2 w-2 rounded-full bg-orange" />Needs a new photo</Badge>;
-  const numberLabel = type === 'DL' ? 'Licence number' : type === 'AADHAAR' ? 'Aadhaar number (12 digits)' : 'Passport number';
+  const numberLabel = type === 'DL' ? 'Licence number' : 'Passport number';
 
   return (
     <div className="flex flex-col gap-3.5 rounded-sheet bg-surface p-6">
       <div className="flex items-center justify-between"><h2 className="m-0 text-[22px] font-normal">{title}</h2>{badge}</div>
       {current && !editing && (
         <>
-          <span className="text-sm text-muted">{DOCUMENT_LABEL[current.type]} ending {current.numberMasked} · {current.status === 'VERIFIED' && current.verifiedAt ? `verified ${formatDay(current.verifiedAt)}` : "we'll let you know when it's checked"}</span>
+          <span className="text-sm text-muted">{DOCUMENT_LABEL[current.type]}{current.numberMasked ? ` ending ${current.numberMasked.replace(/^[^0-9A-Za-z]+/, '')}` : ' (photo)'} · {current.status === 'VERIFIED' && current.verifiedAt ? `verified ${formatDay(current.verifiedAt)}` : "we'll let you know when it's checked"}</span>
           <Button variant="field" size="sm" className="self-start" onClick={() => setReplacing(true)}>Replace</Button>
         </>
       )}
       {editing && (
         <>
           {types.length > 1 && <label className="label">Type<Select value={type} onChange={(e) => setType(e.target.value as DocType)}>{types.map((t) => <option key={t} value={t}>{DOCUMENT_LABEL[t]}</option>)}</Select></label>}
-          <label className="label">{numberLabel}<Input value={number} onChange={(e) => setNumber(e.target.value)} inputMode={type === 'AADHAAR' ? 'numeric' : 'text'} autoComplete="off" className="uppercase tracking-[1px]" /></label>
+          {type !== 'AADHAAR' && <label className="label">{numberLabel}<Input value={number} onChange={(e) => setNumber(e.target.value)} autoComplete="off" className="uppercase tracking-[1px]" /></label>}
           <label className="relative flex h-[150px] cursor-pointer flex-col items-center justify-center gap-2 rounded-3xl border-[1.5px] border-dashed border-disabled px-4 text-center text-[15px]"
             onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) setFile(f); }}>
             <Icon name="upload" />
@@ -95,7 +95,7 @@ function DocCard({ title, types, current }: { title: string; types: DocType[]; c
           </label>
           {current?.status === 'REJECTED' && !replacing && <span className="text-sm leading-[1.45] text-muted">We couldn&apos;t read the details on the last photo. Take it in good light with all four corners visible.</span>}
           {error && <p role="alert" className="m-0 text-sm text-orange-ink">{error}</p>}
-          <Button disabled={!file || number.replace(/\s/g, '').length < 4 || busy || (file?.size ?? 0) > 10 * 1024 * 1024} onClick={submit}>{busy ? 'Uploading…' : 'Send for checking'}</Button>
+          <Button disabled={!file || (type !== 'AADHAAR' && number.replace(/\s/g, '').length < 4) || busy || (file?.size ?? 0) > 10 * 1024 * 1024} onClick={submit}>{busy ? 'Uploading…' : 'Send for checking'}</Button>
           {replacing && <Button variant="ghost" size="sm" onClick={() => setReplacing(false)}>Keep the current one</Button>}
         </>
       )}

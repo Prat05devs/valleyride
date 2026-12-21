@@ -63,7 +63,7 @@ export default function ContentPage() {
 function RouteGuides() {
   const qc = useQueryClient();
   const guides = useQuery({ queryKey: ['admin', 'routes'], queryFn: () => api.get<RouteGuideDTO[]>('/admin/routes') });
-  const models = useQuery({ queryKey: ['models'], queryFn: () => api.get<VehicleModelDTO[]>('/vehicle-models') });
+  const models = useQuery({ queryKey: ['models', 'all'], queryFn: () => api.get<VehicleModelDTO[]>('/vehicle-models?all=1') });
   const [g, setG] = useState<Draft>(EMPTY);
   const [msg, setMsg] = useState<string | null>(null);
   const [showHelp, setShowHelp] = useState(false);
@@ -143,7 +143,7 @@ function RouteGuides() {
  */
 function ModelPages() {
   const qc = useQueryClient();
-  const models = useQuery({ queryKey: ['models'], queryFn: () => api.get<VehicleModelDTO[]>('/vehicle-models') });
+  const models = useQuery({ queryKey: ['models', 'all'], queryFn: () => api.get<VehicleModelDTO[]>('/vehicle-models?all=1') });
   const [id, setId] = useState('');
   const [json, setJson] = useState('');
   const [msg, setMsg] = useState<string | null>(null);

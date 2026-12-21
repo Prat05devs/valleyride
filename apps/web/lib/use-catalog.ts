@@ -6,7 +6,7 @@ import { api } from './api-client';
 
 /** Models and locations, cached for the session; used to label bookings. */
 export function useCatalog() {
-  const models = useQuery({ queryKey: ['models'], queryFn: () => api.get<VehicleModelDTO[]>('/vehicle-models'), staleTime: 300_000 });
+  const models = useQuery({ queryKey: ['models', 'all'], queryFn: () => api.get<VehicleModelDTO[]>('/vehicle-models?all=1'), staleTime: 300_000 });
   const locations = useQuery({ queryKey: ['locations'], queryFn: () => api.get<LocationDTO[]>('/locations'), staleTime: 300_000 });
   return {
     model: (id: string) => models.data?.find((m) => m.id === id),

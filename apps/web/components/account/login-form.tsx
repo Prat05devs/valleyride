@@ -20,20 +20,21 @@ export function LoginForm() {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [name, setName] = useState('');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const e164 = `+91${phone.replace(/\D/g, '')}`;
   const validPhone = /^[6-9]\d{9}$/.test(phone.replace(/\D/g, ''));
-  const valid = validPhone && (mode === 'login' ? password.length > 0 : password.length >= 8);
+  const valid = validPhone && (mode === 'login' ? password.length > 0 : password.length >= 8 && name.trim().length >= 2);
 
   async function submit() {
     setBusy(true); setError(null);
     try {
-      const { user } = await api.post<{ user: SessionUser }>(mode === 'login' ? '/auth/login' : '/auth/register', { phone: e164, password });
+      const { user } = await api.post<{ user: SessionUser }>(mode === 'login' ? '/auth/login' : '/auth/register', mode === 'login' ? { phone: e164, password } : { phone: e164, password, fullName: name.trim() });
       await qc.invalidateQueries({ queryKey: ['me'] });
       const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : null;
-      router.replace(!user.fullName ? `/account/profile?welcome=1${safeNext ? `&next=${encodeURIComponent(safeNext)}` : ''}` : safeNext ?? (user.role === 'staff' || user.role === 'admin' ? '/admin' : user.role === 'investor' ? '/invest/portal' : '/account/bookings'));
+      router.replace(!user.fullName ? `/account/profile?welcome=1${safeNext ? `&next=${encodeURIComponent(safeNext)}` : ''}` : safeNext ?? (mode === 'register' ? '/account/documents' : user.role === 'staff' || user.role === 'admin' ? '/admin' : user.role === 'investor' ? '/invest/portal' : '/account/bookings'));
       router.refresh();
     } catch (e) {
       if (e instanceof ApiError && e.code === 'ALREADY_REGISTERED') { setMode('login'); setPassword(''); }
@@ -57,8 +58,14 @@ export function LoginForm() {
       <form className="flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); if (valid) submit(); }}>
         <div className="flex flex-col gap-1.5">
           <h2 className="m-0 text-4xl font-normal tracking-[-0.5px]">{mode === 'login' ? 'Log in' : 'Create your account'}</h2>
-          <p className="m-0 text-base text-muted">{mode === 'login' ? 'Use your mobile number and password.' : 'Your mobile number is your login. Next, you add your name and driving licence.'}</p>
+          <p className="m-0 text-base text-muted">{mode === 'login' ? 'Use your mobile number and password.' : 'Your mobile number is your login. Next, you add your driving licence and ID.'}</p>
         </div>
+        {mode === 'register' && (
+          <label className="label gap-2">Full name
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoComplete="name" placeholder="As on your driving licence"
+              className="h-[60px] rounded-full border-0 bg-field px-[22px] text-[17px] text-ink outline-none placeholder:text-disabled" />
+          </label>
+        )}
         <label className="label gap-2">Mobile number
           <span className="flex h-[60px] items-center gap-3 rounded-full bg-field px-[22px]">
             <span className="border-r border-[#D5D8DC] pr-3 text-[17px] text-ink">+91</span>

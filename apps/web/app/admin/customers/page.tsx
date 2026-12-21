@@ -20,7 +20,9 @@ const REASONS = ['Photo blurry', 'Corners cut off', 'Name does not match', 'Docu
 export default function CustomersPage() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<'PENDING' | 'VERIFIED' | 'REJECTED'>('PENDING');
-  const { data } = useQuery({ queryKey: ['admin', 'kyc', tab], queryFn: () => api.get<QueueDoc[]>(`/admin/kyc?status=${tab}`) });
+  const { data } = useQuery({ queryKey: ['admin', 'kyc', tab], queryFn: () => api.get<QueueDoc[]>(`/admin/kyc?status=${tab}`),
+    // New uploads join the queue on their own: re-checked every 10 s while this page is open (and on tab focus).
+    refetchInterval: 10_000, refetchIntervalInBackground: false });
   const [sel, setSel] = useState<string | null>(null);
   const [reason, setReason] = useState(REASONS[0]!);
   const [other, setOther] = useState('');
@@ -48,7 +50,7 @@ export default function CustomersPage() {
         </div>
       </PageTitle>
       <div className="flex flex-wrap items-start gap-4">
-        <section aria-label="Review queue" className="flex min-w-0 flex-[1_1_280px] flex-col gap-1.5 rounded-sheet bg-surface p-3">
+        <section aria-label="Review queue" className="flex max-h-[80vh] min-w-0 flex-[1_1_280px] flex-col gap-1.5 overflow-y-auto rounded-sheet bg-surface p-3">
           {list.length === 0 && <p className="p-3 text-muted">{tab === 'PENDING' ? 'Nothing to review.' : 'None.'}</p>}
           {[...list].sort((a, b) => (a.nextPickup?.startAt ?? '9').localeCompare(b.nextPickup?.startAt ?? '9')).map((d) => {
             const on = d.id === cur?.id;
@@ -64,16 +66,20 @@ export default function CustomersPage() {
         {cur && (
           <section aria-label="Document" className="flex min-w-0 flex-[999_1_460px] flex-col gap-4 rounded-sheet bg-surface p-[22px]">
             <div className="flex flex-wrap items-center justify-between gap-2.5"><h2 className="m-0 text-[22px] font-normal">{cur.user.fullName ?? cur.user.phone} · {docLabel[cur.type]}</h2>{cur.nextPickup && <span className="text-sm text-muted">Next pickup {formatDateTime(cur.nextPickup.startAt)} · {cur.nextPickup.code}</span>}</div>
-            <a href={file.data?.url} target="_blank" rel="noreferrer" className="flex h-[300px] items-center justify-center overflow-hidden rounded-3xl bg-dark text-sm text-white/80">
-              {!file.data ? 'Loading…' : isPdf ? 'PDF · open in a new tab' : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={file.data.url} alt={`${docLabel[cur.type]} uploaded by ${cur.user.fullName ?? 'the customer'}`} className="h-full w-full object-contain" />
-              )}
-            </a>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-2.5">
-              <label className="label text-[13px]">Customer<Input readOnly value={`${cur.user.fullName ?? ''} · ${cur.user.phone}`} /></label>
-              <label className="label text-[13px]">Number (only last 4 kept)<Input readOnly value={cur.numberMasked} /></label>
+            <div className="flex flex-col gap-2">
+              <a href={file.data?.url} target="_blank" rel="noreferrer" title="Open full size" className="flex min-h-[220px] items-center justify-center rounded-3xl border border-line bg-field p-3 text-sm text-muted">
+                {!file.data ? 'Loading…' : isPdf ? 'PDF · open in a new tab' : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={file.data.url} alt={`${docLabel[cur.type]} uploaded by ${cur.user.fullName ?? 'the customer'}`} className="max-h-[520px] w-auto max-w-full rounded-2xl object-contain shadow-sm" />
+                )}
+              </a>
+              {file.data && <a href={file.data.url} target="_blank" rel="noreferrer" className="self-start text-sm underline">Open full size</a>}
             </div>
+            <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(min(180px,100%),1fr))] gap-2.5">
+              <div className="rounded-[20px] bg-field px-4 py-3"><dt className="text-[13px] text-muted">Customer</dt><dd className="m-0 text-[17px]">{cur.user.fullName ?? 'No name given'}</dd></div>
+              <div className="rounded-[20px] bg-field px-4 py-3"><dt className="text-[13px] text-muted">{docLabel[cur.type]} number</dt><dd className="m-0 text-[17px]">{cur.numberMasked ? `Ends in ${cur.numberMasked.replace(/^[^0-9A-Za-z]+/, '')}` : 'Photo only'}</dd></div>
+              <div className="rounded-[20px] bg-field px-4 py-3"><dt className="text-[13px] text-muted">Uploaded</dt><dd className="m-0 text-[17px]">{formatDateTime(cur.createdAt)}</dd></div>
+            </dl>
             {cur.status === 'PENDING' ? (
               <div className="flex flex-col gap-2.5">
                 <span className="text-sm text-muted">Reject reason (shown to the customer)</span>

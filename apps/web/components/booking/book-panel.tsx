@@ -24,6 +24,9 @@ export function BookPanel({ model, locations }: { model: VehicleModelDTO; locati
   const [to, setTo] = useState(params.get('to') ?? d.to);
   const [pickup, setPickup] = useState(params.get('pickup') ?? locations[0]?.id ?? '');
   const [busy, setBusy] = useState(false);
+  // Coupon: checked here with the quote, before the rider fills in anything. Only a valid code goes on to the hold.
+  const [couponInput, setCouponInput] = useState(params.get('coupon') ?? '');
+  const [coupon, setCoupon] = useState(params.get('coupon') ?? '');
   const [error, setError] = useState<string | null>(null);
   const dateError = windowError(from, to);
   const valid = !dateError;
@@ -32,9 +35,9 @@ export function BookPanel({ model, locations }: { model: VehicleModelDTO; locati
   const fallbackTiers = pricing.data?.tiers ?? DURATION_TIERS;
 
   const quote = useQuery({
-    queryKey: ['quote', model.id, pickup, window.startAt, window.endAt],
+    queryKey: ['quote', model.id, pickup, window.startAt, window.endAt, coupon],
     enabled: valid && !!pickup,
-    queryFn: () => api.post<Quote>('/quotes', { vehicleModelId: model.id, pickupLocationId: pickup, returnLocationId: pickup, ...window }),
+    queryFn: () => api.post<Quote & { couponCode: string | null; couponValid: boolean | null }>('/quotes', { vehicleModelId: model.id, pickupLocationId: pickup, returnLocationId: pickup, ...window, couponCode: coupon || undefined }),
   });
   const free = useQuery({
     queryKey: ['availability', pickup, window.startAt, window.endAt],
@@ -44,11 +47,12 @@ export function BookPanel({ model, locations }: { model: VehicleModelDTO; locati
   const units = free.data?.find((a) => a.model_id === model.id)?.free ?? 0;
   const q = quote.data;
   const tiers = q?.durationTiers ?? fallbackTiers;
+  const couponOk = !!coupon && q?.couponValid === true;
 
   async function book() {
     setBusy(true); setError(null);
     try {
-      const id = await holdBike({ modelId: model.id, pickup, returnTo: '', from, to, expectedPayNowPaise: q?.payNowPaise });
+      const id = await holdBike({ modelId: model.id, pickup, returnTo: '', from, to, expectedPayNowPaise: q?.payNowPaise, couponCode: couponOk ? coupon : undefined });
       if (id) router.push(`/checkout/${id}`);
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Could not hold the bike'); if (e instanceof ApiError && e.code === 'QUOTE_CHANGED') { void quote.refetch(); void free.refetch(); } } finally { setBusy(false); }
   }
@@ -56,17 +60,9 @@ export function BookPanel({ model, locations }: { model: VehicleModelDTO; locati
   const cell = 'flex min-w-0 flex-col gap-0.5 rounded-3xl bg-field px-[18px] py-3 text-[13px] text-muted';
   const control = 'min-w-0 border-0 bg-transparent text-[15px] text-ink outline-none';
   return (
-    <aside aria-label={`Book the ${shortName(model.name)}`} className="flex min-w-0 flex-[1_1_380px] flex-col gap-[18px] rounded-[40px] bg-surface p-7 lg:sticky lg:top-6">
+    <aside aria-label={`Book the ${shortName(model.name)}`} className="flex min-w-0 flex-col gap-[18px] rounded-[40px] bg-surface p-7">
       <div><div className="text-[15px] text-muted">{brandOf(model.name)} · {BIKE_COPY[model.slug]?.tag}</div><h1 className="mt-1 text-[40px] font-normal tracking-[-0.6px]">{shortName(model.name)}<span className="block text-lg tracking-normal text-muted">on rent in Dehradun</span></h1></div>
       <div className="flex items-baseline gap-1.5"><span className="text-4xl font-medium">{formatPaise(model.pricePerDayPaise)}</span><span className="text-base text-muted">/day incl. 18% GST</span></div>
-      <div className="flex flex-col gap-2">
-        <span className="text-base">Longer rides cost less</span>
-        <span className="text-sm text-muted">Choose an offer to update your return date.</span>
-        <div className="flex flex-wrap gap-2">
-          {[...tiers].reverse().map((tier) => <button key={tier.minDays} type="button" aria-pressed={q?.tierPct === tier.pct} disabled={!from || !istInputToIso(from)} onClick={() => setTo(offerReturn(from, tier.minDays))}
-            className={`min-h-11 rounded-full px-4 text-sm ${q?.tierPct === tier.pct ? 'bg-ink text-surface' : 'bg-field text-ink'}`}>{tier.minDays}+ days · {tier.pct}% off</button>)}
-        </div>
-      </div>
       <div className="grid grid-cols-2 gap-2.5">
         <label className={cell}>Pickup<input type="datetime-local" step={1800} className={control} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className={cell}>Return<input type="datetime-local" step={1800} min={from} className={control} value={to} onChange={(e) => setTo(e.target.value)} /></label>
@@ -82,7 +78,25 @@ export function BookPanel({ model, locations }: { model: VehicleModelDTO; locati
       </div>
       {!valid ? <Notice>{dateError}</Notice>
         : free.data && <Notice>{units === 0 ? 'Fully booked on these dates' : `${units} free on your dates`}{q && q.tierPct > 0 ? ` · ${q.tierPct}% long-rental discount` : ''}</Notice>}
-      {q && <PriceSummary p={linesFromQuote(q)} />}
+      {q && <PriceSummary p={linesFromQuote(q, couponOk ? q.couponCode : null)} />}
+      <form className="flex flex-col gap-1.5" onSubmit={(e) => { e.preventDefault(); setCoupon(couponOk ? '' : couponInput.trim().toUpperCase()); if (couponOk) setCouponInput(''); }}>
+        <div className="flex h-[52px] items-center gap-2 rounded-full bg-field py-1 pl-5 pr-1">
+          <label htmlFor="bp-coupon" className="sr-only">Coupon code</label>
+          <input id="bp-coupon" value={couponInput} disabled={couponOk} onChange={(e) => setCouponInput(e.target.value.toUpperCase())} placeholder="Have a coupon code?"
+            className="min-w-0 flex-1 border-0 bg-transparent text-[15px] uppercase tracking-[1px] outline-none placeholder:normal-case placeholder:tracking-normal placeholder:text-disabled" />
+          <Button type="submit" size="sm" className="h-11" disabled={!couponOk && !couponInput.trim()}>{couponOk ? 'Remove' : 'Check'}</Button>
+        </div>
+        {coupon && q && (q.couponValid
+          ? <span role="status" className="text-sm">{coupon} applied: you save {formatPaise(q.couponDiscountInclGstPaise, true)}.</span>
+          : <span role="alert" className="text-sm text-orange-ink">{coupon} isn&apos;t valid or has expired.</span>)}
+      </form>
+      <div className="flex flex-col gap-2">
+        <span className="text-sm text-muted">Riding longer? {[...tiers].reverse().map((t) => `${t.minDays}+ days ${t.pct}% off`).join(' · ')}.</span>
+        <div className="flex flex-wrap gap-2">
+          {[...tiers].reverse().map((tier) => <button key={tier.minDays} type="button" aria-pressed={!!q && q.tierPct > 0 && q.tierPct === tier.pct} disabled={!from || !istInputToIso(from)} onClick={() => setTo(offerReturn(from, tier.minDays))}
+            className={`min-h-10 rounded-full px-3.5 text-[13px] ${q && q.tierPct > 0 && q.tierPct === tier.pct ? 'bg-ink text-surface' : 'bg-field text-ink'}`}>Make it {tier.minDays} days</button>)}
+        </div>
+      </div>
       {error && <p role="alert" className="text-sm text-orange-ink">{error}</p>}
       {(quote.isError || free.isError) && <div role="alert" className="text-sm text-orange-ink">Could not check the price or availability. <button type="button" className="underline" onClick={() => { void quote.refetch(); void free.refetch(); }}>Try again</button></div>}
       {(quote.isFetching || free.isFetching) && <p role="status" className="m-0 text-sm text-muted">Checking price and availability…</p>}

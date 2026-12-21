@@ -23,6 +23,7 @@ import { API_URL } from '@/lib/api-client';
 import { conditionVideoLink, type HandoverView } from '@/lib/pickup';
 import { ConditionVideoUpload } from '@/components/condition-video-upload';
 import { linesFromBooking, PriceSummary } from '@/components/booking/price-summary';
+import { RateRide } from '@/components/account/rate-ride';
 
 const DESK = DESK_PHONE;
 
@@ -67,7 +68,10 @@ export function BookingDetail({ id }: { id: string }) {
       <Link href="/account/bookings" className="inline-flex h-11 items-center gap-2 self-start text-[15px]"><Icon name="back" size={18} />My bookings</Link>
       {justBooked && b.status === 'CONFIRMED' && (
         <div className="flex flex-wrap items-center gap-3 rounded-card bg-ink p-5 text-surface"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-orange text-ink"><Icon name="check" strokeWidth={2} /></span>
-          <span className="flex-1"><span className="block text-xl">You&apos;re booked</span><span className="text-sm text-white/80">Your rental slip is ready. Check in now (2 minutes) so pickup is quick.</span></span>
+          <span className="flex-1"><span className="block text-xl">You&apos;re booked{me?.fullName ? `, ${me.fullName.split(' ')[0]}` : ''}</span>
+            <span className="text-sm text-white/80">{ready?.checkin === 'DONE'
+              ? `At pickup (${pickupIn(b.startAt).replace('Pickup ', '')}), show your original driving licence at the Dorm Hub desk and tap Start pickup here: you film the bike for 30–60 seconds and sign. That's all.`
+              : 'One thing left before pickup: check in (2 minutes).'}</span></span>
           {ready?.checkin !== 'DONE' && <Link href={`/account/bookings/${b.id}/check-in`} className="inline-flex h-12 items-center rounded-full bg-orange px-5 text-ink">Check in now</Link>}</div>
       )}
       <div className="flex flex-wrap items-center gap-4">
@@ -92,7 +96,7 @@ export function BookingDetail({ id }: { id: string }) {
 
           {!closed && step > 0 && <Progress step={step} />}
 
-          {b.status === 'CONFIRMED' && ready && <PickupSteps bookingId={b.id} ready={ready} />}
+          {b.status === 'CONFIRMED' && ready && <PickupSteps bookingId={b.id} ready={ready} startAt={b.startAt} />}
           {b.status === 'ONGOING' && handover.data && (
             <ReturnVideo bookingId={b.id} video={handover.data.video.return} onDone={() => void handover.refetch()}
               whatsapp={conditionVideoLink({ code: b.code, moment: 'Return', bike: m?.name ?? 'Bike', registrationNo: handover.data.registrationNo })} />
@@ -116,6 +120,7 @@ export function BookingDetail({ id }: { id: string }) {
               {c.owedPaise > 0 && <p className="m-0 rounded-[20px] bg-orange-tint px-4 py-3 text-sm text-orange-ink">Charges are {formatPaise(c.owedPaise, true)} more than the deposit. Our team will contact you.</p>}
             </section>
           )}
+          {(b.status === 'COMPLETED' || b.status === 'DEPOSIT_SETTLED') && <RateRide bookingId={b.id} firstName={me?.fullName?.split(' ')[0]} />}
 
           {pickup && !closed && (
             <section className="flex flex-wrap items-center gap-[18px] rounded-sheet bg-surface p-[18px]">
@@ -282,12 +287,14 @@ function ReturnVideo({ bookingId, video, whatsapp, onDone }: { bookingId: string
 }
 
 /** Before pickup: check-in, documents, then (at the desk) the condition video and the signature on the pickup page. */
-function PickupSteps({ bookingId, ready }: { bookingId: string; ready: NonNullable<HandoverView['readiness']> }) {
+function PickupSteps({ bookingId, ready, startAt }: { bookingId: string; ready: NonNullable<HandoverView['readiness']>; startAt: string }) {
   const atDesk = ready.handover === 'RECORDED';
+  // From pickup day the pickup page is one tap away: it waits for the desk to allot the bike, then moves on by itself.
+  const pickupDay = pickupIn(startAt) === 'Pickup today';
   const steps = [
     { done: ready.checkin === 'DONE', title: 'Check in online', text: 'Address, stay, trip and emergency contact (2 minutes).', href: `/account/bookings/${bookingId}/check-in`, cta: ready.checkin === 'DONE' ? 'Edit' : 'Check in now' },
     { done: ready.documents !== 'MISSING', title: 'Driving licence and ID', text: ready.documents === 'VERIFIED' ? 'Verified.' : ready.documents === 'ON_FILE' ? 'Uploaded; bring the originals to the desk.' : 'Upload a photo of each, and bring the originals.', href: '/account/documents', cta: ready.documents === 'MISSING' ? 'Upload' : 'View' },
-    { done: ready.signature === 'SIGNED', title: 'At the Dorm Hub desk', text: atDesk ? 'Your bike is ready: record a short video of it, then sign your rental slip.' : 'We check your originals and hand over the bike. Then you record a short video of it and sign here.', href: atDesk ? `/account/bookings/${bookingId}/pickup` : undefined, cta: 'Check and sign' },
+    { done: ready.signature === 'SIGNED', title: 'At the Dorm Hub desk', text: atDesk ? 'Your bike is ready: record a short video of it, then sign your rental slip.' : 'We check your originals and hand over the bike. Then you record a short video of it and sign here.', href: atDesk || pickupDay ? `/account/bookings/${bookingId}/pickup` : undefined, cta: atDesk ? 'Record video and sign' : 'Start pickup' },
   ];
   return (
     <section className="flex flex-col gap-3 rounded-sheet bg-surface p-7">

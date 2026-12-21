@@ -8,7 +8,7 @@ import { notifyUser } from '../notification/notify';
 import { documentReviewedMessage } from '../notification/templates';
 
 /** What riders and staff see: the last 4 characters. Aadhaar never reaches the service in full (submitDocumentSchema). */
-export const maskNumber = (n: string) => `••••${n.slice(-4)}`;
+export const maskNumber = (n?: string) => (n ? `••••${n.slice(-4)}` : '');
 
 export const toDocumentDTO = (d: CustomerDocument): CustomerDocumentDTO => ({
   id: d.id, type: d.type, numberMasked: d.numberMasked, number: d.type === 'AADHAAR' ? null : d.number ?? null, status: d.status,
@@ -31,7 +31,7 @@ export const kycService = {
     return sequelize.transaction(async (t) => {
       await CustomerDocument.destroy({ where: { userId, type: input.type, status: { [Op.in]: ['PENDING', 'REJECTED'] } }, transaction: t });
       const doc = await CustomerDocument.create({
-        userId, type: input.type, numberMasked: maskNumber(input.number), number: input.type === 'AADHAAR' ? null : input.number, fileKey: input.fileKey,
+        userId, type: input.type, numberMasked: maskNumber(input.number), number: input.type === 'AADHAAR' ? null : input.number ?? null, fileKey: input.fileKey,
         verifiedBy: null, verifiedAt: null,
       }, { transaction: t });
       return toDocumentDTO(doc);
@@ -40,7 +40,7 @@ export const kycService = {
 
   async queue(status: 'PENDING' | 'VERIFIED' | 'REJECTED' = 'PENDING') {
     const docs = await CustomerDocument.findAll({
-      where: { status }, order: [['createdAt', 'ASC']], limit: 100,
+      where: { status }, order: [['createdAt', 'ASC']], limit: 500, // oldest first; past 100 a new upload never showed up
       include: [{ model: User, as: 'user', attributes: ['id', 'fullName', 'phone'] }],
     });
     const next = await Booking.findAll({

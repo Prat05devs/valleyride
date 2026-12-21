@@ -37,7 +37,8 @@ function initial(d: CheckinDTO, mobile: string): Form {
  * at Dorm Hub?" asks for the room number, otherwise where the rider is staying. Riders fill it after paying; staff
  * fill or correct it with the rider at the desk (`staff`).
  */
-export function CheckinForm({ bookingId, mobile, staff, onSaved }: { bookingId: string; mobile: string; staff?: boolean; onSaved?: (d: CheckinDTO) => void }) {
+/** `submitLabel` and `docsNext` let checkout reuse the form before payment (step 1) and come back after Documents. */
+export function CheckinForm({ bookingId, mobile, staff, onSaved, submitLabel, docsNext }: { bookingId: string; mobile: string; staff?: boolean; onSaved?: (d: CheckinDTO) => void; submitLabel?: string; docsNext?: string }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['checkin', bookingId], queryFn: () => api.get<CheckinDTO>(`/bookings/${bookingId}/checkin`) });
   const [f, setF] = useState<Form | null>(null);
@@ -123,7 +124,7 @@ export function CheckinForm({ bookingId, mobile, staff, onSaved }: { bookingId: 
           <h2 className="m-0 text-2xl font-normal">Documents</h2>
           {missing.length === 0
             ? <div className="flex items-center gap-3 rounded-[22px] bg-field p-4"><Icon name="check" />Driving licence and ID proof are on file. Bring the originals to the desk.</div>
-            : <Link href="/account/documents" className="flex items-center gap-3 rounded-[22px] bg-orange-tint p-4 text-orange-ink"><Icon name="idcard" />
+            : <Link href={docsNext ? `/account/documents?next=${encodeURIComponent(docsNext)}` : '/account/documents'} className="flex items-center gap-3 rounded-[22px] bg-orange-tint p-4 text-orange-ink"><Icon name="idcard" />
                 Add {missing.map((m) => (m === 'DL' ? 'your driving licence' : 'an ID proof (Aadhaar or passport)')).join(' and ')}</Link>}
         </section>
       )}
@@ -131,7 +132,7 @@ export function CheckinForm({ bookingId, mobile, staff, onSaved }: { bookingId: 
       {(error || (problem && f.fullName)) && <p role="alert" className="m-0 rounded-[20px] bg-orange-tint px-4 py-3 text-sm text-orange-ink">{error ?? problem}</p>}
       <div className="flex flex-wrap items-center justify-end gap-3">
         {saved && <span role="status" className="flex items-center gap-2 text-[15px]"><Icon name="check" size={18} />Saved</span>}
-        <Button size="lg" disabled={busy || !!problem} onClick={save}>{busy ? 'Saving…' : q.data.details ? 'Save changes' : 'Complete check-in'}</Button>
+        <Button size="lg" disabled={busy || !!problem} onClick={save}>{busy ? 'Saving…' : q.data.details ? 'Save changes' : submitLabel ?? 'Complete check-in'}</Button>
       </div>
     </div>
   );

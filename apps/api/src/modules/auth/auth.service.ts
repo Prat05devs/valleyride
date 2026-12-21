@@ -25,11 +25,11 @@ const WRONG = () => new AppError(401, 'LOGIN_FAILED', 'That phone number and pas
 
 export const authService = {
   /** New customer account. The name and documents are added in the next steps. */
-  async register({ phone, password }: RegisterInput): Promise<Session> {
+  async register({ phone, password, fullName }: RegisterInput): Promise<Session> {
     if (await User.findOne({ where: { phone }, attributes: ['id'] })) {
       throw new AppError(409, 'ALREADY_REGISTERED', 'This number already has an account. Log in instead.');
     }
-    const user = await User.create({ phone, fullName: null, email: null, phoneVerifiedAt: null, passwordHash: await hashPassword(password) });
+    const user = await User.create({ phone, fullName: fullName ?? null, email: null, phoneVerifiedAt: null, passwordHash: await hashPassword(password) });
     return sessionFor(user);
   },
 

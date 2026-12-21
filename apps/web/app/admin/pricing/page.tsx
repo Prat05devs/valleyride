@@ -2,7 +2,7 @@
 
 import { MAX_MODEL_PHOTO_BYTES, MODEL_PHOTO_TYPES, VEHICLE_CATEGORIES, type VehicleModelDTO } from '@valleyride/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PageTitle, Panel } from '@/components/admin/ui';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
@@ -18,7 +18,7 @@ interface Rule { id: string; vehicleModelId: string | null; minDays: number | nu
  */
 export default function PricingPage() {
   const qc = useQueryClient();
-  const models = useQuery({ queryKey: ['models'], queryFn: () => api.get<VehicleModelDTO[]>('/vehicle-models') });
+  const models = useQuery({ queryKey: ['models', 'all'], queryFn: () => api.get<VehicleModelDTO[]>('/vehicle-models?all=1') });
   const rules = useQuery({ queryKey: ['admin', 'pricing-rules'], queryFn: () => api.get<Rule[]>('/admin/pricing-rules') });
   const [error, setError] = useState<string | null>(null);
   const refresh = () => { qc.invalidateQueries({ queryKey: ['admin', 'pricing-rules'] }); qc.invalidateQueries({ queryKey: ['models'] }); };
@@ -127,14 +127,16 @@ const CATEGORY_LABEL: Record<(typeof VEHICLE_CATEGORIES)[number], string> = { SC
 
 /** A new model shows on the website and app at once; add its units under Fleet so riders can book it. */
 function AddModel({ onSave }: { onSave: (b: object) => Promise<boolean> }) {
+  // /admin/fleet's "New model" link lands here with #add-model and opens the form.
   const [open, setOpen] = useState(false);
+  useEffect(() => { if (window.location.hash === '#add-model') setOpen(true); }, []);
   const empty = { name: '', category: 'MOTORCYCLE', cc: '', price: '', deposit: '', km: '200', extra: '' };
   const [f, setF] = useState(empty);
   const num = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value.replace(/[^\d.]/g, '') });
   const valid = f.name.trim().length >= 3 && Number(f.cc) >= 50 && Number(f.price) > 0 && f.deposit !== '' && Number(f.km) > 0 && f.extra !== '';
-  if (!open) return <Button variant="field" className="self-start" onClick={() => setOpen(true)}>Add a model</Button>;
+  if (!open) return <Button id="add-model" variant="field" className="self-start" onClick={() => setOpen(true)}>Add a model</Button>;
   return (
-    <div className="flex flex-wrap items-end gap-2 rounded-[22px] bg-field p-3">
+    <div id="add-model" className="flex flex-wrap items-end gap-2 rounded-[22px] bg-field p-3">
       <label className="label flex-[2_1_220px] text-[13px]">Name (with brand)<Input className="h-11 bg-surface" placeholder="Bajaj Dominar 400" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
       <label className="label flex-[1_1_140px] text-[13px]">Type<Select className="h-11 bg-surface" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{VEHICLE_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}</Select></label>
       <label className="label w-24 text-[13px]">Engine cc<Input className="h-11 bg-surface" inputMode="numeric" value={f.cc} onChange={num('cc')} /></label>

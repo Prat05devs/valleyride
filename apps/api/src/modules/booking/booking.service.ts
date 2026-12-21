@@ -1,6 +1,6 @@
 import { QueryTypes, Transaction } from 'sequelize';
 import { addMinutes } from 'date-fns';
-import { sequelize, Booking, VehicleModel, Coupon, Payment, CustomerDocument } from '../../db';
+import { sequelize, Booking, BookingCheckin, VehicleModel, Coupon, Payment, CustomerDocument } from '../../db';
 import { cancellationRefund, ACTIVE_STATUSES, type CreateBookingInput } from '@valleyride/shared';
 import { pricingService } from '../pricing/pricing.service';
 import { audit, type Actor } from '../../utils/audit';
@@ -63,7 +63,7 @@ export const bookingService = {
 
   /** Holds one vehicle for 15 min and returns a Razorpay order to pay. */
   async create(userId: string, input: CreateBookingInput, idempotencyKey: string) {
-    assertPaymentsAvailable();
+    if (!input.payLater) assertPaymentsAvailable();
     await assertDocumentsOnFile(userId);
     const requestHash = createHash('sha256').update(JSON.stringify({
       model: input.vehicleModelId, pickup: input.pickupLocationId, returnTo: input.returnLocationId,
@@ -77,7 +77,7 @@ export const bookingService = {
         throw new AppError(409, 'HOLD_EXPIRED', 'This booking attempt has ended. Check availability and review the trip again.');
       }
       const scopedKey = createHash('sha256').update(`${userId}:rental:${previous.id}:${idempotencyKey}`).digest('hex');
-      return { booking: previous, order: await paymentService.createOrder(previous, scopedKey) };
+      return { booking: previous, order: input.payLater ? null : await paymentService.createOrder(previous, scopedKey) };
     }
     await assertDeskWindow(input.startAt, input.endAt, input.pickupLocationId, input.returnLocationId);
     const model = await VehicleModel.findByPk(input.vehicleModelId);
@@ -137,6 +137,7 @@ export const bookingService = {
     // Outside the transaction: external calls must never hold DB locks. If Razorpay cannot open the order, the hold is
     // released at once instead of blocking the bike for 15 minutes.
     await bookingJobs.scheduleHoldExpiry(booking.id, HOLD_MINUTES);
+    if (input.payLater) return { booking, order: null };
     try {
       const scopedKey = createHash('sha256').update(`${userId}:rental:${booking.id}:${idempotencyKey}`).digest('hex');
       return { booking, order: await paymentService.createOrder(booking, scopedKey) };
@@ -155,8 +156,7 @@ export const bookingService = {
    * superseded by a new one, so the amount Razorpay charges always matches the booking.
    */
   async applyCoupon(userId: string, id: string, code: string | null) {
-    assertPaymentsAvailable();
-    const { booking, changed } = await sequelize.transaction(async (t) => {
+    const { booking, changed, superseded } = await sequelize.transaction(async (t) => {
       const booking = await Booking.findOne({ where: { id, userId }, lock: t.LOCK.UPDATE, transaction: t });
       if (!booking) throw new AppError(404, 'NOT_FOUND', 'Booking not found');
       if (booking.status !== 'PENDING_PAYMENT' || !booking.holdExpiresAt || booking.holdExpiresAt <= new Date()) {
@@ -164,7 +164,7 @@ export const bookingService = {
       }
       const coupon = code ? await Coupon.findValid(code) : null;
       if (code && !coupon) throw new AppError(422, 'COUPON_INVALID', "That coupon isn't valid or has expired.");
-      if ((coupon?.code ?? null) === booking.couponCode) return { booking, changed: false };
+      if ((coupon?.code ?? null) === booking.couponCode) return { booking, changed: false, superseded: false };
       const model = await VehicleModel.findByPk(booking.vehicleModelId, { rejectOnEmpty: true, transaction: t });
       const q = await pricingService.quoteModel(model, booking.startAt, booking.endAt, {
         oneWay: booking.pickupLocationId !== booking.returnLocationId, couponPct: coupon?.percentOff ?? 0,
@@ -172,12 +172,36 @@ export const bookingService = {
       await booking.update({
         couponCode: coupon?.code ?? null, rentalPaise: q.rentalPaise, feesPaise: q.feesPaise, discountPaise: q.discountPaise, taxPaise: q.taxPaise, totalPaise: q.payNowPaise, tierPct: q.tierPct,
       }, { transaction: t });
-      await Payment.update({ status: 'FAILED', raw: { superseded: 'coupon' } }, { where: { bookingId: id, kind: 'RENTAL', status: 'CREATED' }, transaction: t });
-      return { booking, changed: true };
+      const [superseded] = await Payment.update({ status: 'FAILED', raw: { superseded: 'coupon' } }, { where: { bookingId: id, kind: 'RENTAL', status: 'CREATED' }, transaction: t });
+      return { booking, changed: true, superseded: superseded > 0 };
     });
+    // A hold made with payLater has no order until the rider pays (POST /bookings/:id/order).
+    const hadOrder = changed ? superseded : !!(await this.pendingOrderId(id));
+    if (!hadOrder) return { booking, razorpayOrderId: null };
     const existingOrder = changed ? null : await this.pendingOrderId(id);
     const orderId = existingOrder ?? (await paymentService.createOrder(booking, `${id}:coupon:${Date.now()}`)).id;
     return { booking, razorpayOrderId: orderId };
+  },
+
+  /**
+   * Website, at "Pay": the Razorpay order for a hold made with payLater (or the one it already has). The rider's
+   * details and documents must be in first, as the rental slip needs them.
+   */
+  async payOrder(userId: string, id: string) {
+    const booking = await Booking.findOne({ where: { id, userId } });
+    if (!booking) throw new AppError(404, 'NOT_FOUND', 'Booking not found');
+    if (booking.status !== 'PENDING_PAYMENT' || !booking.holdExpiresAt || booking.holdExpiresAt <= new Date()) {
+      throw new AppError(409, 'HOLD_ENDED', 'This hold has ended. Please search again.');
+    }
+    if (!(await BookingCheckin.findByPk(id, { attributes: ['bookingId'] }))) {
+      throw new AppError(409, 'CHECKIN_REQUIRED', 'Fill in your details (step 1) before paying.');
+    }
+    await assertDocumentsOnFile(userId);
+    const existing = await this.pendingOrderId(id);
+    if (existing) return { razorpayOrderId: existing };
+    assertPaymentsAvailable();
+    const key = createHash('sha256').update(`${userId}:rental:${id}:pay:${booking.totalPaise}`).digest('hex');
+    return { razorpayOrderId: (await paymentService.createOrder(booking, key)).id };
   },
 
   /** Checkout: records the rental terms the rider accepted before paying (app 1.1.0 accepts them at signing). */

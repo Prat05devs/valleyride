@@ -19,7 +19,7 @@ export const fromIstWallClock = (wallClock: Date) => new Date(wallClock.getTime(
 export function defaultRentalWindow(now = new Date()) {
   const wall = istWallClock(now);
   const startAt = fromIstWallClock(new Date(Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate() + 1, 9)));
-  return { startAt, endAt: new Date(startAt.getTime() + 3 * 86_400_000) };
+  return { startAt, endAt: new Date(startAt.getTime() + 86_400_000) }; // 1 day, as on the website: most riders take 1–2
 }
 
 /** Null hours mean no published restriction; a published schedule closes unlisted days. */

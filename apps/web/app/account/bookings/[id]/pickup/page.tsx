@@ -72,7 +72,7 @@ export default function PickupPage({ params }: { params: Promise<{ id: string }>
       ) : !p ? (
         <section className="flex flex-col gap-3 rounded-sheet bg-surface p-7">
           <h2 className="m-0 text-2xl font-normal">Waiting for the desk</h2>
-          <p className="m-0 text-lg text-muted">Show your original driving licence and ID at the Dorm Hub desk. Once our team allots your bike, this page moves on by itself.</p>
+          <p className="m-0 text-lg text-muted">At the Dorm Hub desk, show your original driving licence. Our team allots your bike (a minute or two) and this page moves on to the video by itself: keep it open.</p>
           <Pulse>Waiting for your bike to be allotted</Pulse>
         </section>
       ) : (

@@ -65,6 +65,20 @@ export async function getReview(req: Request, res: Response) {
 export async function putReview(req: Request, res: Response) {
   res.json({ data: await reviewService.put(req.user!.id, id(req), req.body) });
 }
+export async function myReviews(req: Request, res: Response) {
+  res.json({ data: await reviewService.mine(req.user!.id) });
+}
+export async function listReviews(req: Request, res: Response) {
+  const rating = Number(req.query.rating);
+  res.json({ data: await reviewService.list({ rating: Number.isInteger(rating) && rating >= 1 && rating <= 5 ? rating : undefined }) });
+}
+export async function featureReview(req: Request, res: Response) {
+  res.json({ data: await reviewService.feature({ id: req.user!.id, ip: req.ip ?? null }, id(req), req.body.featured) });
+}
+export async function testimonials(_req: Request, res: Response) {
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json({ data: await reviewService.featured() });
+}
 
 export const photoPresignSchema = z.object({ contentType: z.enum(['image/jpeg', 'image/png', 'image/heic']) });
 

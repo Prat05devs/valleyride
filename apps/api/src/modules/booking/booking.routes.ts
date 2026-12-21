@@ -15,6 +15,7 @@ bookingRouter.post('/bookings', authenticate, authorize('customer', 'admin'), re
   validate({ body: createBookingSchema }), ctrl.create);
 bookingRouter.get('/bookings', authenticate, ctrl.listMine);
 bookingRouter.get('/bookings/:id', authenticate, validate({ params: idParams }), ctrl.getOne);
+bookingRouter.post('/bookings/:id/order', authenticate, authorize('customer', 'admin'), validate({ params: idParams }), ctrl.payOrder);
 bookingRouter.post('/bookings/:id/coupon', authenticate, authorize('customer', 'admin'), requireIdempotencyKey,
   validate({ params: idParams, body: z.object({ code: z.string().trim().toUpperCase().max(32).nullable() }) }), ctrl.applyCoupon);
 bookingRouter.post('/bookings/:id/terms', authenticate, authorize('customer', 'admin'), validate({ params: idParams, body: acceptTermsSchema }), ctrl.acceptTerms);

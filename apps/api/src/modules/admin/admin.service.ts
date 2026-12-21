@@ -79,23 +79,46 @@ export const adminService = {
     }
   },
 
-  /** Number plate or purchase date corrections; everything else about a unit has its own audited action. */
+  /** Number plate, purchase date or odometer corrections; everything else about a unit has its own audited action. */
   async updateVehicle(a: Actor, id: string, input: UpdateVehicleInput) {
     const v = await Vehicle.findByPk(id);
     if (!v) throw new AppError(404, 'NOT_FOUND', 'Vehicle not found');
-    const before = { registrationNo: v.registrationNo, purchasedOn: v.purchasedOn };
+    if (input.odometerKm !== undefined && await Booking.count({ where: { vehicleId: id, status: 'ONGOING' } })) {
+      throw new AppError(409, 'ON_A_RIDE', 'This vehicle is out on a ride. The odometer is read at return.');
+    }
+    const before = { registrationNo: v.registrationNo, purchasedOn: v.purchasedOn, odometerKm: v.odometerKm };
     try {
       await v.update({
         ...(input.registrationNo !== undefined && { registrationNo: input.registrationNo.replace(/\s+/g, ' ') }),
         ...(input.purchasedOn !== undefined && { purchasedOn: input.purchasedOn }),
+        ...(input.odometerKm !== undefined && { odometerKm: input.odometerKm }),
       });
     } catch (e) {
       if (e instanceof UniqueConstraintError) throw new AppError(409, 'DUPLICATE', 'A vehicle with this registration already exists.');
       throw e;
     }
-    await audit(a, { action: 'vehicle.update', entity: 'vehicle', entityId: id, diff: { before, after: { registrationNo: v.registrationNo, purchasedOn: v.purchasedOn } } });
+    await audit(a, { action: 'vehicle.update', entity: 'vehicle', entityId: id, diff: { before, after: { registrationNo: v.registrationNo, purchasedOn: v.purchasedOn, odometerKm: v.odometerKm } } });
     await invalidate('fleet:');
     return v;
+  },
+
+  /**
+   * Removes a unit that never went out (for example, one that has not arrived). A unit with any booking stays in the
+   * records: retire it instead. Its papers and service log go with it.
+   */
+  async deleteVehicle(a: Actor, id: string) {
+    await sequelize.transaction(async (t) => {
+      const v = await Vehicle.findByPk(id, { lock: t.LOCK.UPDATE, transaction: t });
+      if (!v) throw new AppError(404, 'NOT_FOUND', 'Vehicle not found');
+      if (await Booking.count({ where: { vehicleId: id }, transaction: t })) {
+        throw new AppError(409, 'HAS_BOOKINGS', 'This vehicle has bookings, so it stays in the records. Set it to Retired to stop new bookings.');
+      }
+      await VehicleDocument.destroy({ where: { vehicleId: id }, transaction: t });
+      await MaintenanceRecord.destroy({ where: { vehicleId: id }, transaction: t });
+      await v.destroy({ transaction: t });
+      await audit(a, { action: 'vehicle.delete', entity: 'vehicle', entityId: id, diff: { registrationNo: v.registrationNo, vehicleModelId: v.vehicleModelId } }, t);
+    });
+    await invalidate('fleet:');
   },
 
   /** A new bike model. It shows on the website and app straight away; add its units under Fleet so it can be booked. */

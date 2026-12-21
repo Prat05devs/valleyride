@@ -78,7 +78,9 @@ export const checkinService = {
     const booking = await bookingFor(bookingId, actor.via === 'RIDER' ? actor.id : undefined);
     await sequelize.transaction(async (t) => {
       const locked = await Booking.findByPk(booking.id, { lock: t.LOCK.UPDATE, transaction: t });
-      if (locked!.status !== 'CONFIRMED') throw new AppError(409, 'INVALID_TRANSITION', 'Check-in is open from payment until pickup.');
+      // From the hold on the website (details before paying) until the rider signs at pickup.
+      const held = locked!.status === 'PENDING_PAYMENT' && !!locked!.holdExpiresAt && locked!.holdExpiresAt > new Date();
+      if (!held && locked!.status !== 'CONFIRMED') throw new AppError(409, 'INVALID_TRANSITION', 'This booking can no longer be changed. Please search again.');
       const signed = await Handover.findOne({ where: { bookingId, type: 'PICKUP' }, attributes: ['signedAt'], transaction: t });
       if (signed?.signedAt) throw new AppError(409, 'ALREADY_SIGNED', 'The rental slip is already signed.');
       await BookingCheckin.upsert({

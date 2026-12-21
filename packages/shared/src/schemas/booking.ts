@@ -22,6 +22,11 @@ export type QuoteRequestInput = z.infer<typeof quoteRequestSchema>;
 
 export const createBookingSchema = quoteRequestSchema.safeExtend({
   expectedPayNowPaise: z.number().int().nonnegative().optional(),
+  /**
+   * Website: hold the bike without a payment order. The rider fills in their details first; POST /bookings/:id/order
+   * opens the order when they pay. App 1.1.0 leaves it out and gets the order at once.
+   */
+  payLater: z.boolean().optional(),
 });
 
 /** Checkout: the rider accepts the rental terms before paying. Only the current version is accepted. */

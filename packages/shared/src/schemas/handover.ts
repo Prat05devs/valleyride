@@ -109,5 +109,20 @@ export const reviewSchema = z.object({
   rating: z.number().int().min(1).max(5),
   tags: z.array(z.string().max(40)).max(8).default([]),
   comment: z.string().trim().max(1000).optional(),
+  /** May the website show the first name, stars and note? App 1.1.0 leaves it out (= no). */
+  publicOk: z.boolean().optional(),
 });
 export type ReviewInput = z.infer<typeof reviewSchema>;
+
+export interface ReviewDTO { rating: number; tags: string[]; comment: string | null; publicOk: boolean; createdAt: string }
+
+/** Back office: every review, newest first. `featured` = shown on the website. */
+export interface AdminReviewDTO {
+  id: string; rating: number; tags: string[]; comment: string | null; publicOk: boolean; featured: boolean; createdAt: string;
+  rider: { name: string | null; phone: string }; booking: { id: string; code: string; model: string | null; endAt: string };
+}
+export const featureReviewSchema = z.object({ featured: z.boolean() });
+
+/** Website testimonials: first name and last initial only. */
+export interface TestimonialDTO { name: string; rating: number; comment: string | null; model: string | null; month: string }
+export const REVIEW_TAGS = ['Bike condition', 'Quick pickup', 'Friendly staff', 'Good value', 'Easy return'] as const;

@@ -1,17 +1,17 @@
 'use client';
 
-import { TERMS_VERSION, type BookingDTO, type LocationDTO, type VehicleModelDTO } from '@valleyride/shared';
+import { TERMS_VERSION, type BookingDTO, type CheckinDTO, type LocationDTO, type VehicleModelDTO } from '@valleyride/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Icon } from '@/components/brand/icon';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { api, ApiError } from '@/lib/api-client';
 import { bikePhoto } from '@/lib/bikes';
 import { formatDateTime, formatPaise } from '@/lib/format';
 import { RentalTerms } from '@/components/legal/rental-terms';
+import { CheckinForm } from '@/components/checkin/checkin-form';
 import { linesFromBooking, PriceSummary } from './price-summary';
 import { isMockOrder, openCheckout } from '@/lib/razorpay';
 import { newIdempotencyKey } from '@/lib/hold';
@@ -25,7 +25,6 @@ export function Checkout({ bookingId }: { bookingId: string }) {
   const qc = useQueryClient();
   const { data: me } = useMe();
   const [stage, setStage] = useState<Stage>('review');
-  const [name, setName] = useState<string | null>(null);
   const [coupon, setCoupon] = useState('');
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -36,8 +35,10 @@ export function Checkout({ bookingId }: { bookingId: string }) {
     queryFn: () => api.get<BookingDTO>(`/bookings/${bookingId}`),
     refetchInterval: (q) => (stage !== 'review' && q.state.data?.status === 'PENDING_PAYMENT' ? 2000 : false),
   });
-  const models = useQuery({ queryKey: ['models'], queryFn: () => api.get<VehicleModelDTO[]>('/vehicle-models') });
+  const models = useQuery({ queryKey: ['models', 'all'], queryFn: () => api.get<VehicleModelDTO[]>('/vehicle-models?all=1') });
   const locations = useQuery({ queryKey: ['locations'], queryFn: () => api.get<LocationDTO[]>('/locations') });
+  // Step 1 (CheckinForm) shares this query: details saved + licence and ID on file = ready to pay.
+  const checkin = useQuery({ queryKey: ['checkin', bookingId], queryFn: () => api.get<CheckinDTO>(`/bookings/${bookingId}/checkin`) });
   const b = booking.data;
   const hold = useCountdown(b?.status === 'PENDING_PAYMENT' ? b.holdExpiresAt : null);
 
@@ -74,6 +75,10 @@ export function Checkout({ bookingId }: { bookingId: string }) {
   );
 
   const orderId = b.pendingOrderId ?? '';
+  const detailsDone = !!checkin.data?.details;
+  const docsMissing = (checkin.data?.missing ?? []).filter((m) => m !== 'DETAILS');
+  const ready = detailsDone && docsMissing.length === 0 && agreed;
+  const blocker = !detailsDone ? 'Fill in your details (step 1) to pay.' : docsMissing.length ? 'Add your driving licence and ID (step 1) to pay.' : !agreed ? 'Accept the rental terms (step 3) to pay.' : null;
 
   async function applyCoupon(code: string | null) {
     setBusy('coupon'); setError(null);
@@ -91,22 +96,25 @@ export function Checkout({ bookingId }: { bookingId: string }) {
         await api.post(`/bookings/${bookingId}/terms`, { termsVersion: TERMS_VERSION });
         await qc.invalidateQueries({ queryKey: ['booking', bookingId] });
       }
-      if (name !== null && name.trim().length >= 2 && name.trim() !== me?.fullName) {
-        await api.patch('/me', { fullName: name.trim() });
-        await qc.invalidateQueries({ queryKey: ['me'] });
-      }
-      if (isMockOrder(orderId)) {
-        await api.post('/dev/payments/simulate', { orderId, outcome: mockOutcome ?? 'captured' });
+      // The website holds without a payment order; it is made here, after the details and documents check.
+      const order = orderId || (await api.post<{ razorpayOrderId: string }>(`/bookings/${bookingId}/order`)).razorpayOrderId;
+      if (!orderId) await qc.invalidateQueries({ queryKey: ['booking', bookingId] });
+      if (isMockOrder(order)) {
+        await api.post('/dev/payments/simulate', { orderId: order, outcome: mockOutcome ?? 'captured' });
         if (mockOutcome === 'failed') setError('The test payment was declined. Your bike is still held, so you can try again.');
         else setStage('confirming');
         return;
       }
       await openCheckout({
-        orderId, amountPaise: b!.totalPaise, bookingCode: b!.code, phone: me?.phone, name: name ?? me?.fullName ?? undefined, email: me?.email ?? undefined,
+        orderId: order, amountPaise: b!.totalPaise, bookingCode: b!.code, phone: me?.phone, name: checkin.data?.details?.fullName ?? me?.fullName ?? undefined, email: me?.email ?? undefined,
         onPaid: (r) => { setStage('confirming'); api.post('/payments/verify', r).then(() => qc.invalidateQueries({ queryKey: ['booking', bookingId] })).catch(() => { /* the webhook still confirms */ }); },
         onFailed: (r) => setError(`${r} Your bike is still held, so you can try again.`),
       });
-    } catch (e) { setError(e instanceof ApiError ? e.message : e instanceof Error ? e.message : 'Could not start the payment'); }
+    } catch (e) {
+      setError(e instanceof ApiError && e.code === 'PAYMENTS_UNAVAILABLE'
+        ? 'Online payment is not switched on yet. Your details are saved; please message us on WhatsApp to confirm this booking.'
+        : e instanceof ApiError ? e.message : e instanceof Error ? e.message : 'Could not start the payment');
+    }
     finally { setBusy(null); }
   }
 
@@ -123,13 +131,16 @@ export function Checkout({ bookingId }: { bookingId: string }) {
       <div className="flex flex-wrap items-start gap-6">
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
           <section className="flex flex-col gap-4 rounded-sheet bg-surface p-7">
-            {step(1, 'Rider')}
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-3">
-              <label className="label">Full name, as on your licence<Input className="h-14" value={name ?? me?.fullName ?? ''} onChange={(e) => setName(e.target.value)} autoComplete="name" /></label>
-              <label className="label">Mobile<Input className="h-14" value={me?.phone ?? ''} readOnly /></label>
-            </div>
-            <span className="text-sm text-muted">After paying you&apos;ll check in online (2 minutes): address, where you&apos;re staying and an emergency contact.</span>
+            {step(1, 'Your details')}
+            <span className="text-[15px] text-muted">These go on your rental slip. Saved once, they are filled in for your next rental.</span>
+            {/* Documents first, beside the form: a licence is required for every rental (self-drive). */}
+            {checkin.data && (docsMissing.length === 0
+              ? <div className="flex items-center gap-3 rounded-[22px] bg-field p-4 text-[15px]"><Icon name="check" />Your driving licence and ID are on file. Bring the original licence to the desk.</div>
+              : <Link href={`/account/documents?next=${encodeURIComponent(`/checkout/${bookingId}`)}`} className="flex items-center gap-3 rounded-[22px] bg-orange-tint p-4 text-[15px] text-orange-ink"><Icon name="idcard" />
+                  <span>Before you pay, add {docsMissing.map((m) => (m === 'DL' ? 'your driving licence' : 'an ID (Aadhaar photo or passport)')).join(' and ')}. A driving licence is required to rent any bike or scooter. <span className="underline">Add now</span></span></Link>)}
+            {detailsDone && <span role="status" className="flex items-center gap-2 text-[15px]"><Icon name="check" size={18} />Details saved</span>}
           </section>
+          {me && <CheckinForm bookingId={bookingId} mobile={me.phone} submitLabel="Save and continue" docsNext={`/checkout/${bookingId}`} />}
           <section className="flex flex-col gap-3.5 rounded-sheet bg-surface p-7">
             {step(2, 'Coupon')}
             <div className="flex h-[58px] max-w-[520px] items-center gap-2.5 rounded-full bg-field py-1.5 pl-5 pr-1.5">
@@ -164,13 +175,13 @@ export function Checkout({ bookingId }: { bookingId: string }) {
           {isMockOrder(orderId) ? (
             <div className="flex flex-col gap-2.5 rounded-3xl bg-field p-4">
               <span className="text-sm text-muted">Test mode: Razorpay keys aren&apos;t set, so these run the same capture code as the webhook.</span>
-              <Button size="lg" disabled={!!busy || !agreed} onClick={() => pay('captured')}>{busy === 'captured' ? 'Paying…' : `Pay ${formatPaise(b.totalPaise, true)} (test)`}</Button>
+              <Button size="lg" disabled={!!busy || !ready} onClick={() => pay('captured')}>{busy === 'captured' ? 'Paying…' : `Pay ${formatPaise(b.totalPaise, true)} (test)`}</Button>
               <Button variant="secondary" disabled={!!busy} onClick={() => pay('failed')}>Simulate a declined payment</Button>
             </div>
           ) : (
-            <Button size="lg" disabled={!!busy || !orderId || !agreed} onClick={() => pay()}>{busy === 'pay' ? 'Opening Razorpay…' : `Pay ${formatPaise(b.totalPaise, true)}`}</Button>
+            <Button size="lg" disabled={!!busy || !ready} onClick={() => pay()}>{busy === 'pay' ? 'Opening Razorpay…' : `Pay ${formatPaise(b.totalPaise, true)}`}</Button>
           )}
-          {!agreed && <span className="text-center text-sm text-muted">Accept the rental terms (step 3) to pay.</span>}
+          {blocker && <span className="text-center text-sm text-muted">{blocker}</span>}
           <span className="flex items-center justify-center gap-1.5 text-sm text-muted"><Icon name="lock" size={16} />Secure payment via Razorpay · UPI, cards, net banking</span>
         </aside>
       </div>

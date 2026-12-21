@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { LocationDTO } from '@valleyride/shared';
+import type { LocationDTO, TestimonialDTO } from '@valleyride/shared';
 import { RouteArt } from '@/components/brand/art';
 import { SearchForm } from '@/components/booking/search-form';
 import { HeroSlideCaption, HeroSlideshow, type HeroSlide } from '@/components/layout/hero-slideshow';
@@ -51,10 +51,11 @@ const NEARBY = [
 const CATEGORY = { SCOOTER: 'Scooter', MOTORCYCLE: 'Motorcycle', ADVENTURE: 'Adventure' } as const;
 
 export default async function HomePage() {
-  const [models, locations, routes] = await Promise.all([
+  const [models, locations, routes, testimonials] = await Promise.all([
     getModelsSafe(),
     api.get<LocationDTO[]>('/locations', { next: { revalidate: 3600 } }).catch(() => [] as LocationDTO[]),
     getRoutesSafe(),
+    api.get<TestimonialDTO[]>('/reviews', { next: { revalidate: 300 } }).catch(() => [] as TestimonialDTO[]),
   ]);
   const units = models.reduce((s, m) => s + (m.units ?? 0), 0);
   const faqs = generalFaqs(models).filter((_, i) => [0, 1, 2, 4, 7, 13].includes(i));
@@ -141,6 +142,22 @@ export default async function HomePage() {
           <Fact big="Refundable" small="deposit, returned after inspection" />
         </div>
       </section>
+
+      {/* Riders' own words: only ratings they allowed to be public, picked in Admin → Reviews. Hidden until there are some. */}
+      {testimonials.length > 0 && (
+        <section aria-label="What riders say" className="mx-auto flex max-w-[1280px] flex-col gap-7 px-4 pt-24 sm:px-6">
+          <h2 className="m-0 text-[40px] font-normal tracking-[-0.6px]">What riders say</h2>
+          <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-3 p-0">
+            {testimonials.slice(0, 6).map((t, i) => (
+              <li key={i} className="flex flex-col gap-3 rounded-card bg-surface p-6">
+                <span className="text-lg tracking-[2px] text-orange" aria-label={`${t.rating} out of 5 stars`}>{'★'.repeat(t.rating)}</span>
+                {t.comment && <p className="m-0 text-[17px] leading-[1.55]">&ldquo;{t.comment}&rdquo;</p>}
+                <span className="mt-auto text-[15px] text-muted">{t.name}{t.model ? ` · ${shortName(t.model)}` : ''} · {new Date(`${t.month}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="mx-auto flex max-w-[1280px] flex-col gap-7 px-4 pt-24 sm:px-6">
         <Heading title="Where to ride from Dehradun" sub="Road distances from the city, from a half-day hop to a weekend in the hills." href="/places-to-visit-near-dehradun" cta="All places to ride" />

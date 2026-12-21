@@ -5,7 +5,7 @@ import { accountService } from './account.service';
 
 export async function create(req: Request, res: Response) {
   const { booking, order } = await bookingService.create(req.user!.id, req.body, req.idempotencyKey!);
-  res.status(201).json({ data: { booking: booking.toDTO(), razorpayOrderId: order.id } });
+  res.status(201).json({ data: { booking: booking.toDTO(), razorpayOrderId: order?.id ?? null } });
 }
 export async function availability(req: Request, res: Response) {
   const { startAt, endAt, pickup, return: ret } = req.query as unknown as { startAt: Date; endAt: Date; pickup?: string; return?: string };
@@ -43,6 +43,9 @@ export async function quote(req: Request, res: Response) {
 export async function applyCoupon(req: Request, res: Response) {
   const r = await bookingService.applyCoupon(req.user!.id, String(req.params.id), req.body.code ?? null);
   res.json({ data: { booking: { ...r.booking.toDTO(), pendingOrderId: r.razorpayOrderId }, razorpayOrderId: r.razorpayOrderId } });
+}
+export async function payOrder(req: Request, res: Response) {
+  res.json({ data: await bookingService.payOrder(req.user!.id, String(req.params.id)) });
 }
 export async function acceptTerms(req: Request, res: Response) {
   res.json({ data: (await bookingService.acceptTerms(req.user!.id, String(req.params.id), req.body.termsVersion)).toDTO() });

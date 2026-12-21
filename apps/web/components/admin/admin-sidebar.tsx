@@ -22,6 +22,7 @@ export function AdminSidebar() {
       { href: '/admin/bookings', label: 'Bookings calendar' },
       { href: '/admin/fleet', label: 'Fleet', badge: d ? d.docAlerts.length + (d.fleet.byStatus.MAINT ?? 0) : undefined },
       { href: '/admin/customers', label: 'Customers & documents', badge: d?.kycPending },
+      { href: '/admin/reviews', label: 'Reviews' },
       { href: '/admin/content', label: 'Content' },
     ] },
     ...(admin ? [{ title: 'Money', items: [

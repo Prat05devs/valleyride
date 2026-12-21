@@ -3,6 +3,7 @@
 import { isPlaceholderRegistration, type BookingDTO, type LocationDTO } from '@valleyride/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { use, useState } from 'react';
 import { Panel } from '@/components/admin/ui';
 import { Icon } from '@/components/brand/icon';
@@ -34,6 +35,8 @@ export default function VehiclePage({ params }: { params: Promise<{ id: string }
   const [docEdit, setDocEdit] = useState<{ type: string; number: string; expiresOn: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reg, setReg] = useState<string | null>(null);
+  const [odo, setOdo] = useState<string | null>(null);
+  const router = useRouter();
   if (!v) return <Panel>Loading…</Panel>;
   const upcoming = v.bookings.filter((b) => ['PENDING_PAYMENT', 'CONFIRMED', 'ONGOING'].includes(b.status) && new Date(b.endAt) > new Date()).reverse();
 
@@ -71,7 +74,15 @@ export default function VehiclePage({ params }: { params: Promise<{ id: string }
             <Badge>{v.status === 'ACTIVE' ? 'Active' : v.status === 'MAINT' ? 'Maintenance' : 'Retired'}</Badge>
             <Badge>{v.odometerKm.toLocaleString('en-IN')} km</Badge>
             {v.onRide && <Badge variant="ink">On a ride · {v.onRide.code}</Badge>}
+            {odo === null && !v.onRide && <Button variant="field" size="sm" onClick={() => setOdo(String(v.odometerKm))}>Update odometer</Button>}
           </div>
+          {odo !== null && (
+            <div className="mt-1.5 flex flex-wrap items-end gap-2">
+              <label className="label text-[13px]">Odometer (km)<Input autoFocus inputMode="numeric" className="h-11 w-40 bg-field" value={odo} onChange={(e) => setOdo(e.target.value.replace(/\D/g, '').slice(0, 6))} /></label>
+              <Button size="sm" disabled={odo === ''} onClick={() => run(async () => { await api.patch(`/admin/vehicles/${v.id}`, { odometerKm: Number(odo) }); setOdo(null); })}>Save</Button>
+              <Button size="sm" variant="field" onClick={() => setOdo(null)}>Cancel</Button>
+            </div>
+          )}
         </div>
         <label className="label flex-[1_1_180px]">Status
           <Select value={v.status} onChange={(e) => run(() => api.patch(`/admin/vehicles/${id}/status`, { status: e.target.value }))}>
@@ -131,6 +142,16 @@ export default function VehiclePage({ params }: { params: Promise<{ id: string }
           <div key={r.id} className="flex flex-wrap justify-between gap-2.5 border-t border-line px-1 py-3 text-[15px]"><span>{r.performedOn > today && <span className="mr-2 rounded-full bg-orange-tint px-2 py-0.5 text-[13px] text-orange-ink">Scheduled</span>}{r.type === 'SERVICE' ? 'Service' : 'Repair'}{r.notes ? ` · ${r.notes}` : ''}</span><span className="text-muted">{formatDay(r.performedOn)} · {r.odometerKm.toLocaleString('en-IN')} km · {formatPaise(r.costPaise)}</span></div>
         ))}
       </Panel>
+      {me?.role === 'admin' && (
+        <Panel title="Remove from the fleet">
+          {v.bookings.length === 0 ? (
+            <>
+              <p className="m-0 text-[15px] text-muted">For a bike that isn&apos;t at the property, or was added by mistake. It disappears from the website straight away. Bikes with bookings can&apos;t be removed; set them to Retired instead.</p>
+              <Button variant="tint" size="sm" className="self-start" onClick={() => { if (window.confirm(`Remove ${v.registrationNo} (${v.model.name}) from the fleet? This can't be undone.`)) void run(async () => { await api.delete(`/admin/vehicles/${v.id}`); router.replace('/admin/fleet'); }); }}>Remove this bike</Button>
+            </>
+          ) : <p className="m-0 text-[15px] text-muted">This bike has bookings, so it stays in the records. To stop renting it, set the status to Retired.</p>}
+        </Panel>
+      )}
     </>
   );
 }

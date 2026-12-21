@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import {
-  conditionVideoSchema, deskSignSchema, pickupHandoverSchema, reportMarkSchema, returnHandoverSchema, reviewSchema, startRideSchema, uuid,
+  conditionVideoSchema, deskSignSchema, featureReviewSchema, pickupHandoverSchema, reportMarkSchema, returnHandoverSchema, reviewSchema, startRideSchema, uuid,
 } from '@valleyride/shared';
 import { authenticate, authorize } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
@@ -30,3 +30,7 @@ handoverRouter.get('/bookings/:id/invoice.pdf', authenticate, validate({ params:
 handoverRouter.get('/bookings/:id/agreement', authenticate, validate({ params: idParams }), ctrl.agreement);
 handoverRouter.get('/bookings/:id/review', authenticate, validate({ params: idParams }), ctrl.getReview);
 handoverRouter.put('/bookings/:id/review', authenticate, authorize('customer', 'admin'), validate({ params: idParams, body: reviewSchema }), ctrl.putReview);
+handoverRouter.get('/me/reviews', authenticate, ctrl.myReviews);
+handoverRouter.get('/admin/reviews', authenticate, authorize('staff'), ctrl.listReviews);
+handoverRouter.patch('/admin/reviews/:id', authenticate, authorize('admin'), validate({ params: idParams, body: featureReviewSchema }), ctrl.featureReview);
+handoverRouter.get('/reviews', ctrl.testimonials);

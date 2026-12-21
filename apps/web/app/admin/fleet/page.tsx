@@ -44,7 +44,12 @@ export default function FleetAdminPage() {
   return (
     <>
       <PageTitle title="Fleet" sub={`${out} on a ride · ${available} available · ${maint} in maintenance${all.some((v) => isPlaceholderRegistration(v.registrationNo)) ? ` · ${all.filter((v) => isPlaceholderRegistration(v.registrationNo)).length} need number plates` : ''}`}>
-        {me?.role === 'admin' && <Button onClick={() => setAdding(!adding)}><Icon name="plus" size={18} />Add vehicle</Button>}
+        {me?.role === 'admin' && (
+          <div className="flex flex-wrap gap-2">
+            <Link href="/admin/pricing#add-model" className="inline-flex h-[50px] items-center rounded-full bg-surface px-[22px] text-base">New model</Link>
+            <Button onClick={() => setAdding(!adding)}><Icon name="plus" size={18} />Add vehicle</Button>
+          </div>
+        )}
       </PageTitle>
       {isError && <p role="alert">Could not load the fleet. <button type="button" className="underline" onClick={() => void refetch()}>Try again</button></p>}
       {statusError && <p role="alert" className="text-sm text-orange-ink">{statusError}</p>}
@@ -92,7 +97,7 @@ export default function FleetAdminPage() {
 }
 
 function AddVehicle({ onDone }: { onDone: () => void }) {
-  const models = useQuery({ queryKey: ['models'], queryFn: () => api.get<VehicleModelDTO[]>('/vehicle-models') });
+  const models = useQuery({ queryKey: ['models', 'all'], queryFn: () => api.get<VehicleModelDTO[]>('/vehicle-models?all=1') });
   const locations = useQuery({ queryKey: ['locations'], queryFn: () => api.get<LocationDTO[]>('/locations') });
   const [f, setF] = useState({ vehicleModelId: '', registrationNo: '', homeLocationId: '', odometerKm: '0', purchasedOn: '' });
   const [error, setError] = useState<string | null>(null);

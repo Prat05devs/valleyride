@@ -9,7 +9,8 @@ export const passwordSchema = z.string().min(8, 'Use at least 8 characters').max
 export const loginSchema = z.object({ phone: phoneSchema, password: z.string().min(1).max(128) });
 export type LoginInput = z.infer<typeof loginSchema>;
 
-export const registerSchema = z.object({ phone: phoneSchema, password: passwordSchema });
+/** fullName: the website asks for it at sign-up; app 1.1.0 leaves it out and asks on the profile screen afterwards. */
+export const registerSchema = z.object({ phone: phoneSchema, password: passwordSchema, fullName: z.string().trim().min(2, 'Enter your full name').max(120).optional() });
 export type RegisterInput = z.infer<typeof registerSchema>;
 
 export const changePasswordSchema = z.object({ currentPassword: z.string().min(1).max(128), newPassword: passwordSchema });

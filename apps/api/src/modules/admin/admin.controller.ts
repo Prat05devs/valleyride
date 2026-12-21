@@ -59,7 +59,8 @@ export const createPricingRule = async (req: Request, res: Response) => { res.st
 export const updatePricingRule = async (req: Request, res: Response) => { res.json({ data: await pricingService.saveRule(actor(req), { ...req.body, id: id(req) }) }); };
 export async function deletePricingRule(req: Request, res: Response) { await pricingService.deleteRule(actor(req), id(req)); res.status(204).end(); }
 export const updateVehicleModel = async (req: Request, res: Response) => { res.json({ data: await pricingService.updateModel(actor(req), id(req), req.body) }); };
-export const updateVehicle = async (req: Request, res: Response) => { const v = await adminService.updateVehicle(actor(req), id(req), req.body); res.json({ data: { id: v.id, registrationNo: v.registrationNo, purchasedOn: v.purchasedOn } }); };
+export const updateVehicle = async (req: Request, res: Response) => { const v = await adminService.updateVehicle(actor(req), id(req), req.body); res.json({ data: { id: v.id, registrationNo: v.registrationNo, purchasedOn: v.purchasedOn, odometerKm: v.odometerKm } }); };
+export async function deleteVehicle(req: Request, res: Response) { await adminService.deleteVehicle(actor(req), id(req)); res.status(204).end(); }
 export const createVehicleModel = async (req: Request, res: Response) => { res.status(201).json({ data: await adminService.createVehicleModel(actor(req), req.body) }); };
 export const setModelPhoto = async (req: Request, res: Response) => { res.json({ data: await modelPhotoService.set(actor(req), id(req), req.body) }); };
 export const clearModelPhoto = async (req: Request, res: Response) => { res.json({ data: await modelPhotoService.clear(actor(req), id(req)) }); };

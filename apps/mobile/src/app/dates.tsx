@@ -1,4 +1,4 @@
-import { MIN_HOURS, IST_OFFSET_MS, istWallClock, deskOpenAt } from '@valleyride/shared';
+import { MIN_HOURS, IST_OFFSET_MS, billableDays, istWallClock, deskOpenAt } from '@valleyride/shared';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -44,7 +44,7 @@ export default function Dates() {
   const startAt = new Date(start - IST_OFFSET_MS + startH * 3_600_000);
   const endAt = end === null ? null : new Date(end - IST_OFFSET_MS + endH * 3_600_000);
   const hours = endAt ? (endAt.getTime() - startAt.getTime()) / 3_600_000 : 0;
-  const days = Math.max(1, Math.ceil(hours / 24 - 1e-9));
+  const days = endAt ? billableDays(startAt, endAt) : 1; // the server's rule: a later return on the last day is not another day
   const tooShort = !!endAt && hours < MIN_HOURS;
   const past = startAt.getTime() < Date.now();
   const closed = !deskOpenAt(t.pickup?.openHours, startAt) || (!!endAt && !deskOpenAt(t.returnPoint?.openHours, endAt));

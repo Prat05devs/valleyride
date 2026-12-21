@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { quote, ONE_WAY_FEE_PAISE } from '@valleyride/shared';
+import { billableDays, quote, ONE_WAY_FEE_PAISE } from '@valleyride/shared';
 
 const activa = { pricePerDayPaise: 64_900, depositPaise: 200_000, kmPerDay: 120 };
 const hunter = { pricePerDayPaise: 119_900, depositPaise: 500_000, kmPerDay: 200 };
@@ -18,10 +18,15 @@ describe('quote()', () => {
     });
   });
 
-  it('bills any started day as a full day', () => {
-    expect(quote(activa, at(0), at(25)).days).toBe(2);
+  it('counts days on a 24-hour basis; a later return on the last day is not another day', () => {
+    // at(0) is 9 AM IST. Owner's example (21 Dec 2026): pickup the 21st, return the 24th = 3 days, not 4.
+    expect(billableDays(new Date('2026-12-21T09:00:00+05:30'), new Date('2026-12-24T18:00:00+05:30'))).toBe(3);
+    expect(billableDays(new Date('2026-12-21T09:00:00+05:30'), new Date('2026-12-24T08:00:00+05:30'))).toBe(3);
+    expect(quote(activa, at(0), at(25)).days).toBe(1); // next day 10 AM: late-return rules, not a second day
+    expect(quote(activa, at(0), at(33)).days).toBe(1); // next day 6 PM
     expect(quote(activa, at(0), at(24)).days).toBe(1);
-    expect(quote(activa, at(0), at(5)).days).toBe(1);
+    expect(quote(activa, at(0), at(5)).days).toBe(1);  // same day
+    expect(quote(activa, at(0), at(47)).days).toBe(2);
   });
 
   it('rejects rentals shorter than 4 hours', () => {

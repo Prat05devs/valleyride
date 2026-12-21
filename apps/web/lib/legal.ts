@@ -20,6 +20,11 @@ export const INVEST_PHONE_DISPLAY = display(INVEST_PHONE);
 export const INVEST_TEL_URL = `tel:${INVEST_PHONE}`;
 const INVEST_WHATSAPP_URL = `https://wa.me/${INVEST_PHONE.replace(/\D/g, '')}`;
 /** Official social profiles (also schema.org sameAs). */
+/**
+ * The Google Business "write a review" link (Google Business Profile → Ask for reviews → copy link). Set it in the
+ * website build settings; without it the rating card simply doesn't offer Google.
+ */
+export const GOOGLE_REVIEW_URL = process.env.NEXT_PUBLIC_GOOGLE_REVIEW_URL || null;
 export const INSTAGRAM_URL = 'https://www.instagram.com/valley.ride/';
 export const INSTAGRAM_HANDLE = '@valley.ride';
 

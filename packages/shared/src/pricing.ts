@@ -21,10 +21,22 @@ export function splitInclusiveGst(grossPaise: number) {
   return { netPaise, taxPaise: grossPaise - netPaise };
 }
 
+const IST_OFFSET_MS = 5.5 * 3_600_000;
+const istDay = (d: Date) => Math.floor((d.getTime() + IST_OFFSET_MS) / 86_400_000);
+
+/**
+ * Days charged: one per 24 hours from the pickup time, and a return later on the last day is not another day
+ * (the late-return rules of the slip cover it: free until 9 PM). So 21 Dec 9 AM to 24 Dec 6 PM is 3 days, and
+ * a same-day rental is 1 day. Desk hours keep returns before 8 PM.
+ */
+export function billableDays(startAt: Date, endAt: Date) {
+  return Math.max(1, istDay(endAt) - istDay(startAt));
+}
+
 export function quote(m: PricingModel, startAt: Date, endAt: Date, o: QuoteOptions = {}) {
   const hours = (endAt.getTime() - startAt.getTime()) / 3_600_000;
   if (!Number.isFinite(hours) || hours < MIN_HOURS) throw new Error('MIN_DURATION');
-  const days = Math.max(1, Math.ceil(hours / 24 - 1e-9));
+  const days = billableDays(startAt, endAt);
 
   const rentalInclGstPaise = m.pricePerDayPaise * days;
   const tierPct       = (o.tiers ?? DURATION_TIERS).find(t => days >= t.minDays)?.pct ?? 0;

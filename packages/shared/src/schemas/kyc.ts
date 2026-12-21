@@ -27,11 +27,13 @@ export function isValidAadhaar(n: string) {
  */
 export const submitDocumentSchema = z.object({
   type: z.enum(CUSTOMER_DOCUMENT_TYPES),
-  number: z.string().trim().min(4).max(32).transform((s) => s.replace(/[\s-]/g, '').toUpperCase()),
+  /** Required for a licence or passport. For Aadhaar the photo is enough (owner, 21 December 2026). */
+  number: z.string().trim().max(32).transform((s) => s.replace(/[\s-]/g, '').toUpperCase()).optional(),
   fileKey: z.string().min(1).max(300),
 }).superRefine((v, ctx) => {
-  if (v.type === 'AADHAAR' && !isValidAadhaar(v.number)) ctx.addIssue({ code: 'custom', path: ['number'], message: 'Check your Aadhaar number: it has 12 digits' });
-}).transform((v) => (v.type === 'AADHAAR' ? { ...v, number: v.number.slice(-4) } : v));
+  if (v.type !== 'AADHAAR' && (v.number ?? '').length < 4) ctx.addIssue({ code: 'custom', path: ['number'], message: 'Type the number on the document' });
+  if (v.type === 'AADHAAR' && v.number && !isValidAadhaar(v.number)) ctx.addIssue({ code: 'custom', path: ['number'], message: 'Check your Aadhaar number: it has 12 digits' });
+}).transform((v) => (v.type === 'AADHAAR' ? { ...v, number: v.number ? v.number.slice(-4) : undefined } : v));
 export type SubmitDocumentInput = z.infer<typeof submitDocumentSchema>;
 
 export const reviewDocumentSchema = z.object({
@@ -45,6 +47,7 @@ export interface PresignedUpload { uploadUrl: string; fileKey: string; headers: 
 export interface CustomerDocumentDTO {
   id: string;
   type: CustomerDocumentType;
+  /** Empty for an Aadhaar uploaded without its number. */
   numberMasked: string;
   /** Driving licence and passport only; never Aadhaar. */
   number: string | null;

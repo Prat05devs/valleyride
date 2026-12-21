@@ -17,10 +17,11 @@ export const createVehicleSchema = z.object({
 });
 export type CreateVehicleInput = z.infer<typeof createVehicleSchema>;
 
-/** Correct a unit's number plate or purchase date (for example, replacing a placeholder registration). */
+/** Correct a unit's number plate, purchase date or odometer (for example, replacing a placeholder registration). */
 export const updateVehicleSchema = z.object({
   registrationNo: registrationNo.optional(),
   purchasedOn: dateOnly.nullable().optional(),
+  odometerKm: z.number().int().min(0).max(999_999).optional(),
 }).refine((v) => Object.keys(v).length > 0, 'Nothing to update');
 export type UpdateVehicleInput = z.infer<typeof updateVehicleSchema>;
 

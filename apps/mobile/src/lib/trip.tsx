@@ -1,4 +1,4 @@
-import { defaultRentalWindow, type LocationDTO } from '@valleyride/shared';
+import { billableDays, defaultRentalWindow, type LocationDTO } from '@valleyride/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from './api';
 
@@ -42,11 +42,10 @@ export function TripProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Trip>(() => {
     const pickup = locations.find((l) => l.id === state.pickupId);
     const returnPoint = locations.find((l) => l.id === (state.returnId ?? state.pickupId));
-    const hours = (state.endAt.getTime() - state.startAt.getTime()) / 3_600_000;
     return {
       locations, locationError, reloadLocations, ...state, pickup, returnPoint,
       oneWay: !!state.returnId && state.returnId !== state.pickupId,
-      days: Math.max(1, Math.ceil(hours / 24 - 1e-9)),
+      days: billableDays(state.startAt, state.endAt), // same rule as every server quote
       set: (p) => setState((s) => ({ ...s, ...p })),
     };
   }, [locations, locationError, reloadLocations, state]);
