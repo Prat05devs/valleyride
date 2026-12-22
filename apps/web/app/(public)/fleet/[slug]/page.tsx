@@ -1,10 +1,11 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import type { LocationDTO, RouteGuideDTO, VehicleModelDTO } from '@valleyride/shared';
 import { BookPanel } from '@/components/booking/book-panel';
 import { ModelSpecs } from '@/components/fleet/model-specs';
+import { NotBookable } from '@/components/fleet/not-bookable';
 import { SiteHeader } from '@/components/layout/site-header';
 import { api, ApiError } from '@/lib/api-client';
 import { BIKE_COPY, bikePhoto, shortName } from '@/lib/bikes';
@@ -17,13 +18,7 @@ async function getModel(slug: string) {
   try {
     return await api.get<VehicleModelDTO>(`/vehicle-models/${encodeURIComponent(slug)}`);
   } catch (e) {
-    if (e instanceof ApiError && e.status === 404) {
-      // A real model with no bikes at the property right now (not arrived, all retired): send visitors from old links
-      // and search results to the bikes they can book, instead of a dead end. Unknown slugs stay 404.
-      const all = await api.get<VehicleModelDTO[]>('/vehicle-models?all=1', { next: { revalidate: 300 } }).catch(() => [] as VehicleModelDTO[]);
-      if (all.some((m) => m.slug === slug)) redirect('/fleet') // temporary: the page comes back when a bike is added;
-      notFound();
-    }
+    if (e instanceof ApiError && e.status === 404) notFound();
     throw e;
   }
 }
@@ -71,7 +66,9 @@ export default async function VehicleModelPage({ params }: { params: Promise<{ s
             </div>
           </div>
           <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-            <Suspense fallback={<div>Loading booking options…</div>}><BookPanel model={m} locations={locations} /></Suspense>
+            {!m.availability || m.availability === 'AVAILABLE'
+              ? <Suspense fallback={<div>Loading booking options…</div>}><BookPanel model={m} locations={locations} /></Suspense>
+              : <NotBookable model={m} />}
           </div>
           <div className="flex min-w-0 flex-col gap-4 lg:col-start-1 lg:row-start-2">
             {m.specs ? <ModelSpecs name={shortName(m.name)} specs={m.specs} goodFor={goodFor} use={BIKE_COPY[m.slug]?.use} /> : (

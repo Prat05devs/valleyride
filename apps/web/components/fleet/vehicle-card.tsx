@@ -22,8 +22,9 @@ export function VehicleCard({ model }: { model: VehicleModelDTO }) {
         <p className="m-0 text-[15px] leading-[1.45] text-body">{BIKE_COPY[model.slug]?.use}</p>
         <div className="flex items-baseline gap-1.5"><span className="text-[30px] font-medium">{formatPaise(model.pricePerDayPaise)}</span><span className="text-[15px] text-muted">/day</span></div>
         <span className="text-sm text-muted">{model.kmPerDay} km/day · {formatPaise(model.extraKmPaise)}/km after · {formatPaise(model.depositPaise)} deposit</span>
-        <DemandLine modelId={model.id} />
-        <span className="mt-1 inline-flex h-12 items-center self-start rounded-full bg-ink px-[22px] text-[15px] text-surface">Check your dates</span>
+        {model.availability === 'MAINTENANCE'
+          ? <span className="mt-1 inline-flex h-12 items-center gap-2 self-start rounded-full bg-orange-tint px-[22px] text-[15px] text-orange-ink"><span className="h-2 w-2 rounded-full bg-orange" />In maintenance</span>
+          : <><DemandLine modelId={model.id} /><span className="mt-1 inline-flex h-12 items-center self-start rounded-full bg-ink px-[22px] text-[15px] text-surface">Check your dates</span></>}
       </div>
     </Link>
   );

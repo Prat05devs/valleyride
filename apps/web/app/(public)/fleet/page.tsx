@@ -35,7 +35,7 @@ export default async function FleetPage() {
                   <tr key={m.id} className="border-t border-line">
                     <td className="px-3 py-3.5">{m.name}</td><td className="px-3 py-3.5 font-medium">{formatPaise(m.pricePerDayPaise)}</td>
                     <td className="px-3 py-3.5">{formatPaise(m.depositPaise)}</td><td className="px-3 py-3.5">{m.kmPerDay} km/day</td>
-                    <td className="px-3 py-3.5">{formatPaise(m.extraKmPaise)}/km</td><td className="px-3 py-3.5">{m.engineCc} cc</td><td className="px-3 py-3.5">{m.units ?? '—'}</td>
+                    <td className="px-3 py-3.5">{formatPaise(m.extraKmPaise)}/km</td><td className="px-3 py-3.5">{m.engineCc} cc</td><td className="px-3 py-3.5">{m.availability === 'MAINTENANCE' ? <span className="text-orange-ink">In maintenance</span> : m.units ?? '—'}</td>
                   </tr>
                 ))}
               </tbody>

@@ -5,7 +5,7 @@ export async function locations(_req: Request, res: Response) {
   res.json({ data: await fleetService.locations() });
 }
 export async function models(req: Request, res: Response) {
-  res.json({ data: await fleetService.models(req.query.all === '1') });
+  res.json({ data: await fleetService.models(req.query.all === '1', req.query.include === 'maintenance') });
 }
 export async function modelBySlug(req: Request, res: Response) {
   res.json({ data: await fleetService.modelBySlug(String(req.params.slug)) });

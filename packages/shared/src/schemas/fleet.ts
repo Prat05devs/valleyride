@@ -27,7 +27,12 @@ export interface VehicleModelDTO {
   specs: VehicleSpecs | null;
   /** Units in service; on the list and detail endpoints. */
   units?: number;
+  /** Units in maintenance (owner, 22 December 2026: shown on the website as "in maintenance", not bookable). */
+  inMaintenance?: number;
+  /** AVAILABLE: at least one unit in service. MAINTENANCE: none in service, some in maintenance. RETIRED: neither. */
+  availability?: ModelAvailability;
 }
+export type ModelAvailability = 'AVAILABLE' | 'MAINTENANCE' | 'RETIRED';
 
 export interface AvailabilityDTO {
   model_id: string;

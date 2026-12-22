@@ -174,7 +174,8 @@ export function JsonLd({ data }: { data: object | object[] }) {
 /* ---------- API reads that never take a page down ---------- */
 
 /** Catalogue for pages that must still render (and stay indexable) if the API is briefly unavailable. */
-export const getModelsSafe = () => api.get<VehicleModelDTO[]>('/vehicle-models', { next: { revalidate: 300 } }).catch(() => [] as VehicleModelDTO[]);
+/** Bookable models and those in maintenance (shown marked); not retired ones. */
+export const getModelsSafe = () => api.get<VehicleModelDTO[]>('/vehicle-models?include=maintenance', { next: { revalidate: 300 } }).catch(() => [] as VehicleModelDTO[]);
 export const getRoutesSafe = () => api.get<RouteGuideDTO[]>('/routes', { next: { revalidate: 3600 } }).catch(() => [] as RouteGuideDTO[]);
 
 /** "Dehradun → Mussoorie" → "Dehradun to Mussoorie", the way people search. */

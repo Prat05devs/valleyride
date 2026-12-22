@@ -96,7 +96,7 @@ export default async function HomePage() {
               <img src={bikePhoto(m)} alt={`${m.name} on rent in Dehradun`} loading="lazy" className="h-[190px] w-full object-contain" />
               <div className="flex items-baseline justify-between"><span className="text-[22px]">{shortName(m.name)}</span><span className="text-2xl font-medium">{formatPaise(m.pricePerDayPaise)}<span className="text-[15px] font-normal text-muted">/day</span></span></div>
               <span className="text-[15px] text-muted">{m.kmPerDay} km/day · {formatPaise(m.depositPaise)} deposit</span>
-              <DemandLine modelId={m.id} />
+              {m.availability === 'MAINTENANCE' ? <span className="inline-flex items-center gap-2 text-sm text-orange-ink"><span className="h-2 w-2 rounded-full bg-orange" />In maintenance right now</span> : <DemandLine modelId={m.id} />}
             </Link>
           ))}
         </div>

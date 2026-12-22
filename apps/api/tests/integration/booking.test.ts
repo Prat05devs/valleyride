@@ -1476,3 +1476,28 @@ describe('documents and contact details (owner, 22 December 2026)', () => {
     await agent.post(`/api/v1/bookings/${b.id}/order`).expect(200);
   });
 });
+
+describe('bikes in maintenance (owner, 22 December 2026)', () => {
+  it('keeps a model whose bikes are all in maintenance on the website, marked, and not bookable', async () => {
+    const m = fixture.model['scram-440'];
+    await sequelize.query(`UPDATE vehicles SET status = 'MAINT' WHERE vehicle_model_id = :m`, { replacements: { m } });
+    try {
+      await invalidate('fleet:');
+      expect((await request(app).get('/api/v1/vehicle-models').expect(200)).body.data.map((x: any) => x.slug)).not.toContain('scram-440');
+      const site = (await request(app).get('/api/v1/vehicle-models?include=maintenance').expect(200)).body.data;
+      expect(site.find((x: any) => x.slug === 'scram-440')).toMatchObject({ units: 0, availability: 'MAINTENANCE' });
+      expect((await request(app).get('/api/v1/vehicle-models/scram-440').expect(200)).body.data.availability).toBe('MAINTENANCE');
+      const agent = await loginAs('+919800000960');
+      expect((await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send({ ...bookingBody('scram-440', window(500, 24)), payLater: true }).expect(409)).body.error.code).toBe('NO_AVAILABILITY');
+
+      await sequelize.query(`UPDATE vehicles SET status = 'RETIRED' WHERE vehicle_model_id = :m`, { replacements: { m } });
+      await invalidate('fleet:');
+      expect((await request(app).get('/api/v1/vehicle-models?include=maintenance').expect(200)).body.data.map((x: any) => x.slug)).not.toContain('scram-440');
+      expect((await request(app).get('/api/v1/vehicle-models/scram-440').expect(200)).body.data.availability).toBe('RETIRED');
+      await request(app).get('/api/v1/vehicle-models/no-such-bike').expect(404);
+    } finally {
+      await sequelize.query(`UPDATE vehicles SET status = 'ACTIVE' WHERE vehicle_model_id = :m`, { replacements: { m } });
+      await invalidate('fleet:');
+    }
+  });
+});
