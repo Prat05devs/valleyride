@@ -87,13 +87,14 @@ export const authService = {
   async me(userId: string) {
     const user = await User.findByPk(userId);
     if (!user) throw new AppError(404, 'NOT_FOUND', 'User not found');
-    return { id: user.id, role: user.role, fullName: user.fullName, phone: user.phone, email: user.email };
+    return { id: user.id, role: user.role, fullName: user.fullName, phone: user.phone, email: user.email, marketingOk: !!user.marketingOkAt };
   },
 
-  async updateMe(userId: string, patch: { fullName?: string; email?: string | null }) {
+  async updateMe(userId: string, { marketingOk, ...patch }: { fullName?: string; email?: string | null; marketingOk?: boolean }) {
     const user = await User.findByPk(userId);
     if (!user) throw new AppError(404, 'NOT_FOUND', 'User not found');
-    await user.update(patch);
-    return { id: user.id, role: user.role, fullName: user.fullName, phone: user.phone, email: user.email };
+    const consent = marketingOk === undefined ? {} : { marketingOkAt: marketingOk ? user.marketingOkAt ?? new Date() : null };
+    await user.update({ ...patch, ...consent });
+    return { id: user.id, role: user.role, fullName: user.fullName, phone: user.phone, email: user.email, marketingOk: !!user.marketingOkAt };
   },
 };

@@ -26,6 +26,7 @@ export default function AdminBookingPage({ params }: { params: Promise<{ id: str
   const { data: b, refetch } = useAdminBooking(id);
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState('');
+  const [fullRefund, setFullRefund] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [key] = useState(newIdempotencyKey);
   const checkin = useQuery({ queryKey: ['checkin', id], queryFn: () => api.get<CheckinDTO>(`/bookings/${id}/checkin`), enabled: !!b && b.status !== 'PENDING_PAYMENT' && b.status !== 'EXPIRED' });
@@ -42,7 +43,7 @@ export default function AdminBookingPage({ params }: { params: Promise<{ id: str
 
   async function cancel() {
     setError(null);
-    try { await api.post(`/admin/bookings/${id}/cancel`, { reason: reason.trim() || undefined }, { idempotencyKey: key }); setCancelling(false); await refetch(); qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] }); }
+    try { await api.post(`/admin/bookings/${id}/cancel`, { reason: reason.trim() || (fullRefund ? 'Documents not approved' : undefined), fullRefund }, { idempotencyKey: key }); setCancelling(false); await refetch(); qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] }); }
     catch (e) { setError(e instanceof ApiError ? e.message : 'Could not cancel'); }
   }
 
@@ -68,6 +69,7 @@ export default function AdminBookingPage({ params }: { params: Promise<{ id: str
       {cancelling && (
         <Panel title="Cancel this booking?">
           <p className="m-0 text-[15px] text-muted">The cancellation policy applies: full rental refund more than 24 hours before pickup, 50% within 24 hours; the deposit is always refunded. The refund goes to the rider&apos;s card or UPI; money taken at the desk is handed back at the desk.</p>
+          <label className="flex min-h-12 items-center gap-3 rounded-[18px] bg-field px-4 text-[15px]"><input type="checkbox" checked={fullRefund} onChange={() => setFullRefund(!fullRefund)} className="h-5 w-5 flex-none accent-ink" />We are cancelling (e.g. documents not approved): refund everything</label>
           <label className="label">Reason (kept in the audit log)<input className="field" value={reason} onChange={(e) => setReason(e.target.value)} /></label>
           {error && <p role="alert" className="m-0 text-sm text-orange-ink">{error}</p>}
           <div className="flex gap-2"><Button onClick={cancel}>Cancel and refund</Button><Button variant="ghost" onClick={() => setCancelling(false)}>Keep booking</Button></div>

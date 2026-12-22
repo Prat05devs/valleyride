@@ -8,6 +8,7 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
   declare phone: string;
   declare email: string | null;
   declare phoneVerifiedAt: Date | null;
+  declare marketingOkAt: CreationOptional<Date | null>;
   /** scrypt hash; null until the person sets a password (or staff reset it). Never sent to clients. */
   declare passwordHash: CreationOptional<string | null>;
   declare status: CreationOptional<UserStatus>;
@@ -19,6 +20,7 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
       fullName:        { type: DataTypes.STRING(120) },
       phone:           { type: DataTypes.STRING(15), allowNull: false, unique: true },
       email:           { type: DataTypes.CITEXT },
+      marketingOkAt:   { type: DataTypes.DATE, field: 'marketing_ok_at' },
       phoneVerifiedAt: { type: DataTypes.DATE },
       passwordHash:    { type: DataTypes.STRING(200) },
       status:          { type: DataTypes.STRING, allowNull: false, defaultValue: 'ACTIVE' },

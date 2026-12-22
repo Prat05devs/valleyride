@@ -49,7 +49,8 @@ export default function HandoverPage({ params }: { params: Promise<{ bookingId: 
   const signed = !!pickup?.signedAt;
   const checkedIn = !!checkin.data.details;
   const odometer = odo === '' ? b.vehicle.odometerKm : Number(odo);
-  const ready = CHECKS.every((c) => checks[c]) && Number.isFinite(odometer) && checkedIn;
+  const docsApproved = ['DL', 'ID'].every((t) => b.documents.some((d) => (t === 'DL' ? d.type === 'DL' : d.type !== 'DL') && d.status === 'VERIFIED'));
+  const ready = CHECKS.every((c) => checks[c]) && Number.isFinite(odometer) && checkedIn && docsApproved;
   const refresh = () => { void hv.refetch(); void refetch(); qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] }); };
 
   async function record() {
@@ -77,6 +78,13 @@ export default function HandoverPage({ params }: { params: Promise<{ bookingId: 
         <div><span className="text-sm text-muted">Pickup · {b.code} · {formatDateTime(b.startAt)}</span><h1 className="mt-0.5 text-[34px] font-normal tracking-[-0.4px]">{b.customer.name ?? b.customer.phone} · {shortName(b.model.name)} · {b.vehicle.registrationNo}</h1></div>
         <div className="flex min-w-[220px] flex-col gap-1.5"><span className="text-right text-sm text-muted">{signed ? 'Done' : `${steps.filter(Boolean).length} of 4 steps done`}</span><div className="h-2 overflow-hidden rounded-full bg-surface"><div className="h-full rounded bg-ink" style={{ width: `${steps.filter(Boolean).length * 25}%` }} /></div></div>
       </div>
+      {!docsApproved && !pickup && (
+        <section role="alert" className="flex flex-wrap items-center gap-3 rounded-sheet bg-orange-tint p-[22px] text-orange-ink">
+          <span className="min-w-0 flex-[1_1_320px]"><b className="font-medium">The driving licence and ID aren&apos;t approved yet.</b> Check the originals and approve both before handing over the bike. If they can&apos;t be approved, cancel the booking with a full refund.</span>
+          <Link href="/admin/customers" className="inline-flex h-11 items-center rounded-full bg-ink px-[18px] text-[15px] text-surface">Approve documents</Link>
+          <Link href={`/admin/bookings/${b.id}`} className="inline-flex h-11 items-center rounded-full bg-surface px-[18px] text-[15px] text-ink">Cancel with full refund</Link>
+        </section>
+      )}
 
       {signed ? (
         <Panel title="Ride started">

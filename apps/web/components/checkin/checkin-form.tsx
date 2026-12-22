@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
 import { api, ApiError } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
+import { DocsApprovalNote } from '@/components/booking/docs-approval-note';
 
 const PLACES = ['Mussoorie', 'Rishikesh', 'Chakrata', 'Dhanaulti', 'Kanatal', 'Auli', 'Dehradun city'];
 const digits = (p?: string | null) => (p ?? '').replace(/^\+91/, '').replace(/\D/g, '').slice(0, 10);
@@ -119,11 +120,12 @@ export function CheckinForm({ bookingId, mobile, staff, onSaved, submitLabel, do
         ))}</div>
       </section>
 
-      {!staff && (
+      {/* Checkout (docsNext) shows the documents in its own step 1; elsewhere they are shown here. */}
+      {!staff && !docsNext && (
         <section className="flex flex-col gap-3 rounded-sheet bg-surface p-7">
           <h2 className="m-0 text-2xl font-normal">Documents</h2>
           {missing.length === 0
-            ? <div className="flex items-center gap-3 rounded-[22px] bg-field p-4"><Icon name="check" />Driving licence and ID proof are on file. Bring the originals to the desk.</div>
+            ? q.data.documentsApproved ? <div className="flex items-center gap-3 rounded-[22px] bg-field p-4"><Icon name="check" />Driving licence and ID proof are approved. Bring the originals to the desk.</div> : <DocsApprovalNote />
             : <Link href={docsNext ? `/account/documents?next=${encodeURIComponent(docsNext)}` : '/account/documents'} className="flex items-center gap-3 rounded-[22px] bg-orange-tint p-4 text-orange-ink"><Icon name="idcard" />
                 Add {missing.map((m) => (m === 'DL' ? 'your driving licence' : 'an ID proof (Aadhaar or passport)')).join(' and ')}</Link>}
         </section>

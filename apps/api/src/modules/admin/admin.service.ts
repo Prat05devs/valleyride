@@ -286,10 +286,10 @@ export const adminService = {
     };
   },
 
-  async cancel(a: Actor, id: string, reason?: string) {
+  async cancel(a: Actor, id: string, reason?: string, fullRefund = false) {
     const b = await Booking.findByPk(id, { attributes: ['userId'] });
     if (!b) throw new AppError(404, 'NOT_FOUND', 'Booking not found');
-    return bookingService.cancel(b.userId, id, reason ? `staff: ${reason}` : 'staff', a);
+    return bookingService.cancel(b.userId, id, reason ? `staff: ${reason}` : 'staff', a, fullRefund);
   },
 
   // ─── Dashboard ────────────────────────────────────────────────────────────────────────────────

@@ -1,6 +1,6 @@
 import { Op, QueryTypes, Transaction } from 'sequelize';
 import { addMinutes } from 'date-fns';
-import { sequelize, Booking, BookingCheckin, VehicleModel, Coupon, Payment, CustomerDocument } from '../../db';
+import { sequelize, Booking, BookingCheckin, VehicleModel, Coupon, Payment, CustomerDocument, User } from '../../db';
 import { cancellationRefund, ACTIVE_STATUSES, type CreateBookingInput } from '@valleyride/shared';
 import { pricingService } from '../pricing/pricing.service';
 import { audit, type Actor } from '../../utils/audit';
@@ -206,6 +206,8 @@ export const bookingService = {
       throw new AppError(409, 'CHECKIN_REQUIRED', 'Fill in your details (step 1) before paying.');
     }
     await assertDocumentsOnFile(userId);
+    // Owner, 22 December 2026: an email is needed (for the receipt and, with consent, Valley Ride news).
+    if (!(await User.findByPk(userId, { attributes: ['email'] }))?.email) throw new AppError(409, 'EMAIL_REQUIRED', 'Add your email address (step 1) before paying.');
     const existing = await this.pendingOrderId(id);
     if (existing) return { razorpayOrderId: existing };
     // A limited coupon may have been used up by someone else since this hold was made.
@@ -240,12 +242,13 @@ export const bookingService = {
    * Unpaid holds are simply cancelled. Paid bookings follow the cancellation policy in @valleyride/shared;
    * the Razorpay refunds run after the commit, because external calls must never hold DB locks.
    */
-  async cancel(userId: string, id: string, reason?: string, actor: Actor = { id: userId, ip: null }) {
+  /** fullRefund: Valley Ride cancels (e.g. documents not approved at pickup), so everything paid goes back. */
+  async cancel(userId: string, id: string, reason?: string, actor: Actor = { id: userId, ip: null }, fullRefund = false) {
     const { booking, refund } = await sequelize.transaction(async (t) => {
       const booking = await Booking.findOne({ where: { id, userId }, lock: t.LOCK.UPDATE, transaction: t });
       if (!booking) throw new AppError(404, 'NOT_FOUND', 'Booking not found');
       assertTransition(booking.status, 'CANCELLED');
-      const refund = booking.status === 'CONFIRMED' ? cancellationRefund(booking.toDTO()) : null;
+      const refund = booking.status === 'CONFIRMED' ? cancellationRefund(booking.toDTO(), fullRefund ? new Date(0) : undefined) : null;
       const before = booking.status;
       await booking.update({ status: 'CANCELLED', holdExpiresAt: null }, { transaction: t });
       await audit(actor, { action: 'booking.cancelled', entity: 'booking', entityId: booking.id,

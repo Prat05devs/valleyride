@@ -293,7 +293,7 @@ function PickupSteps({ bookingId, ready, startAt }: { bookingId: string; ready: 
   const pickupDay = pickupIn(startAt) === 'Pickup today';
   const steps = [
     { done: ready.checkin === 'DONE', title: 'Check in online', text: 'Address, stay, trip and emergency contact (2 minutes).', href: `/account/bookings/${bookingId}/check-in`, cta: ready.checkin === 'DONE' ? 'Edit' : 'Check in now' },
-    { done: ready.documents !== 'MISSING', title: 'Driving licence and ID', text: ready.documents === 'VERIFIED' ? 'Verified.' : ready.documents === 'ON_FILE' ? 'Uploaded; bring the originals to the desk.' : 'Upload a photo of each, and bring the originals.', href: '/account/documents', cta: ready.documents === 'MISSING' ? 'Upload' : 'View' },
+    { done: ready.documents !== 'MISSING', title: 'Driving licence and ID', text: ready.documents === 'VERIFIED' ? 'Verified.' : ready.documents === 'ON_FILE' ? 'Uploaded, not approved yet. Bring the originals: the desk approves them before pickup. No approval, no bike, and we refund everything you paid.' : 'Upload a photo of each, and bring the originals.', href: '/account/documents', cta: ready.documents === 'MISSING' ? 'Upload' : 'View' },
     { done: ready.signature === 'SIGNED', title: 'At the Dorm Hub desk', text: atDesk ? 'Your bike is ready: record a short video of it, then sign your rental slip.' : 'We check your originals and hand over the bike. Then you record a short video of it and sign here.', href: atDesk || pickupDay ? `/account/bookings/${bookingId}/pickup` : undefined, cta: atDesk ? 'Record video and sign' : 'Start pickup' },
   ];
   return (

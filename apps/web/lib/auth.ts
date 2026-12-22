@@ -5,7 +5,7 @@ import { api, ApiError } from './api-client';
 /** Must match ACCESS_COOKIE in apps/api/src/modules/auth/tokens.ts. */
 export const ACCESS_COOKIE = 'vr_access';
 
-export interface SessionUser { id: string; role: Role; fullName: string | null; phone: string; email: string | null }
+export interface SessionUser { id: string; role: Role; fullName: string | null; phone: string; email: string | null; marketingOk?: boolean }
 
 /** Server Components only: the logged-in user, or null. Forwards the access cookie as a Bearer token. */
 export async function getCurrentUser(): Promise<SessionUser | null> {

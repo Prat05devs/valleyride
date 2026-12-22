@@ -35,7 +35,7 @@ adminRouter.post('/admin/vehicles/:id/documents', ...staff, validate({ params: i
 adminRouter.get('/admin/bookings', ...staff, validate({ query: calendarQuerySchema }), ctrl.calendar);
 adminRouter.get('/admin/bookings/:id', ...staff, validate({ params: idParams }), ctrl.booking);
 adminRouter.post('/admin/bookings/:id/cancel', ...staff, requireIdempotencyKey,
-  validate({ params: idParams, body: z.object({ reason: z.string().trim().max(300).optional() }) }), ctrl.cancelBooking);
+  validate({ params: idParams, body: z.object({ reason: z.string().trim().max(300).optional(), fullRefund: z.boolean().optional() }) }), ctrl.cancelBooking);
 
 adminRouter.get('/admin/reports/utilisation', ...admin, validate({ query: calendarQuerySchema }), ctrl.utilisation);
 adminRouter.get('/admin/reports/pnl', ...admin, validate({ query: monthQuerySchema }), ctrl.pnl);

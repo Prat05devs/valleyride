@@ -17,6 +17,12 @@ export const toCheckinInput = (c: BookingCheckin): CheckinInput => ({
 });
 
 /** What is still missing before the bike can be handed over: the slip's details, a driving licence, an ID proof. */
+/** The licence and an ID proof are both approved by staff: needed before the bike is handed over. */
+export async function documentsApproved(userId: string, t?: Transaction) {
+  const docs = await CustomerDocument.findAll({ where: { userId, status: 'VERIFIED' }, attributes: ['type'], transaction: t });
+  return docs.some((d) => d.type === 'DL') && docs.some((d) => d.type !== 'DL');
+}
+
 export async function checkinMissing(bookingId: string, userId: string, t?: Transaction): Promise<CheckinMissing[]> {
   const [checkin, docs] = await Promise.all([
     BookingCheckin.findByPk(bookingId, { attributes: ['bookingId'], transaction: t }),
@@ -54,9 +60,9 @@ export const checkinService = {
   /** The booking's check-in, or a prefill from the rider's profile and account when there is none yet. */
   async forBooking(bookingId: string, userId?: string): Promise<CheckinDTO> {
     const booking = await bookingFor(bookingId, userId);
-    const [checkin, user, profile, missing] = await Promise.all([
+    const [checkin, user, profile, missing, approved] = await Promise.all([
       BookingCheckin.findByPk(bookingId), User.findByPk(booking.userId), RiderProfile.findByPk(booking.userId),
-      checkinMissing(bookingId, booking.userId),
+      checkinMissing(bookingId, booking.userId), documentsApproved(booking.userId),
     ]);
     const p = toProfileDTO(profile);
     return {
@@ -67,6 +73,7 @@ export const checkinService = {
         emergencyContact: p.emergencyContact ?? undefined,
       },
       missing,
+      documentsApproved: approved,
     };
   },
 

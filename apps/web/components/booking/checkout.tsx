@@ -11,6 +11,8 @@ import { api, ApiError } from '@/lib/api-client';
 import { bikePhoto } from '@/lib/bikes';
 import { formatDateTime, formatPaise } from '@/lib/format';
 import { RentalTerms } from '@/components/legal/rental-terms';
+import { ContactEmail } from './contact-email';
+import { DocsApprovalNote } from './docs-approval-note';
 import { CheckinForm } from '@/components/checkin/checkin-form';
 import { linesFromBooking, PriceSummary } from './price-summary';
 import { isMockOrder, openCheckout } from '@/lib/razorpay';
@@ -116,8 +118,9 @@ export function Checkout({ bookingId }: { bookingId: string }) {
   const orderId = b.pendingOrderId ?? '';
   const detailsDone = !!checkin.data?.details;
   const docsMissing = (checkin.data?.missing ?? []).filter((m) => m !== 'DETAILS');
-  const ready = detailsDone && docsMissing.length === 0 && agreed;
-  const blocker = !detailsDone ? 'Fill in your details (step 1) to pay.' : docsMissing.length ? 'Add your driving licence and ID (step 1) to pay.' : !agreed ? 'Accept the rental terms (step 3) to pay.' : null;
+  const emailDone = !!me?.email;
+  const ready = detailsDone && docsMissing.length === 0 && emailDone && agreed;
+  const blocker = !emailDone ? 'Save your email (step 1) to pay.' : !detailsDone ? 'Fill in your details (step 1) to pay.' : docsMissing.length ? 'Add your driving licence and ID (step 1) to pay.' : !agreed ? 'Accept the rental terms (step 3) to pay.' : null;
 
   async function applyCoupon(code: string | null) {
     setBusy('coupon'); setError(null);
@@ -189,8 +192,9 @@ export function Checkout({ bookingId }: { bookingId: string }) {
             {step(1, 'Your details')}
             <span className="text-[15px] text-muted">These go on your rental slip. Saved once, they are filled in for your next rental.</span>
             {/* Documents first, beside the form: a licence is required for every rental (self-drive). */}
+            {me && <ContactEmail me={me} />}
             {checkin.data && (docsMissing.length === 0
-              ? <div className="flex items-center gap-3 rounded-[22px] bg-field p-4 text-[15px]"><Icon name="check" />Your driving licence and ID are on file. Bring the original licence to the desk.</div>
+              ? !checkin.data.documentsApproved ? <DocsApprovalNote /> : <div className="flex items-center gap-3 rounded-[22px] bg-field p-4 text-[15px]"><Icon name="check" />Your driving licence and ID are approved. Bring the original licence to the desk.</div>
               : <Link href={`/account/documents?next=${encodeURIComponent(`/checkout/${bookingId}`)}`} className="flex items-center gap-3 rounded-[22px] bg-orange-tint p-4 text-[15px] text-orange-ink"><Icon name="idcard" />
                   <span>Before you pay, add {docsMissing.map((m) => (m === 'DL' ? 'your driving licence' : 'an ID (Aadhaar photo or passport)')).join(' and ')}. A driving licence is required to rent any bike or scooter. <span className="underline">Add now</span></span></Link>)}
             {detailsDone && <span role="status" className="flex items-center gap-2 text-[15px]"><Icon name="check" size={18} />Details saved</span>}
@@ -233,6 +237,7 @@ export function Checkout({ bookingId }: { bookingId: string }) {
             <PayChoice on={method === 'desk'} onClick={() => setMethod('desk')} title="Pay at the Dorm Hub desk"
               text={payDeskNow ? 'Cash or UPI, now at the desk. We hold the bike only for the time shown above.' : 'Cash or UPI on the day. Not reserved: online bookings go first.'} />
           </div>
+          {checkin.data && docsMissing.length === 0 && !checkin.data.documentsApproved && <DocsApprovalNote className="text-sm" />}
           {freeNow !== undefined && freeNow <= 3 && (
             <p className="m-0 flex items-center gap-2.5 rounded-[20px] bg-orange-tint px-4 py-3 text-sm text-orange-ink"><span className="h-2 w-2 shrink-0 rounded-full bg-orange" />
               {freeNow === 0 ? 'You are holding the last one for these dates.' : `Only ${freeNow} more free for these dates.`}</p>

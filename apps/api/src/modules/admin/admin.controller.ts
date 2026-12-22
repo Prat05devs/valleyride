@@ -36,7 +36,7 @@ export async function addVehicleDocument(req: Request, res: Response) {
 export const calendar = async (req: Request, res: Response) => { res.json({ data: await adminService.calendar(range(req).from, range(req).to) }); };
 export const booking = async (req: Request, res: Response) => { res.json({ data: await adminService.booking(id(req)) }); };
 export async function cancelBooking(req: Request, res: Response) {
-  const r = await adminService.cancel(actor(req), id(req), req.body.reason);
+  const r = await adminService.cancel(actor(req), id(req), req.body.reason, req.body.fullRefund === true);
   res.json({ data: { booking: r.booking.toDTO(), refund: r.refund } });
 }
 

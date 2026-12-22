@@ -15,18 +15,19 @@ export async function loginWith(phone: string, password: string) {
 
 /**
  * Signs a customer up (or back in) through the real password flow and returns an agent that carries the cookies.
- * New riders get a licence and an Aadhaar on file (waiting for review), since booking needs both; pass
- * `{ documents: false }` to test without them.
+ * New riders get an email, and a licence and an Aadhaar on file, approved by staff (`approved: false`: waiting for
+ * review); pass `{ documents: false }` to test without them.
  */
-export async function loginAs(phone: string, { documents = true }: { documents?: boolean } = {}) {
+export async function loginAs(phone: string, { documents = true, approved = true }: { documents?: boolean; approved?: boolean } = {}) {
   const agent = request.agent(app);
   const reg = await agent.post('/api/v1/auth/register').send({ phone, password: TEST_PASSWORD });
   if (reg.status !== 201) await agent.post('/api/v1/auth/login').send({ phone, password: TEST_PASSWORD }).expect(200);
   else if (documents) {
-    await sequelize.query(`INSERT INTO customer_documents (user_id, type, number_masked, number, file_key)
-      SELECT u.id, d.type::enum_customer_documents_type, d.masked, d.num, 'kyc/' || u.id || '/' || lower(d.type) || '.jpg' FROM users u,
+    await sequelize.query(`UPDATE users SET email = 'rider' || right(phone, 10) || '@example.com' WHERE phone = :phone`, { replacements: { phone } });
+    await sequelize.query(`INSERT INTO customer_documents (user_id, type, number_masked, number, file_key, status)
+      SELECT u.id, d.type::enum_customer_documents_type, d.masked, d.num, 'kyc/' || u.id || '/' || lower(d.type) || '.jpg', :status FROM users u,
         (VALUES ('DL', '••••2345', 'UK0720190012345'), ('AADHAAR', '••••4823', NULL)) AS d(type, masked, num)
-      WHERE u.phone = :phone`, { replacements: { phone } });
+      WHERE u.phone = :phone`, { replacements: { phone, status: approved ? 'VERIFIED' : 'PENDING' } });
   }
   return agent;
 }

@@ -14,7 +14,7 @@ import { assertTransition } from '../booking/booking.state';
 import { paymentService, settleDepositIfRefunded } from '../payment/payment.service';
 import { presignGet, putObject } from '../storage/storage';
 import { verifyPassword } from '../auth/password';
-import { checkinMissing } from '../checkin/checkin.service';
+import { checkinMissing, documentsApproved } from '../checkin/checkin.service';
 import { rentalSlipPdf } from '../slip/rental-slip-pdf';
 import { slipService } from '../slip/slip.service';
 import { videoDTO } from './condition-video.service';
@@ -63,6 +63,10 @@ export const handoverService = {
       if (booking.status !== 'CONFIRMED') throw new AppError(409, 'INVALID_TRANSITION', 'Only confirmed bookings can be handed over.');
       if ((await checkinMissing(bookingId, booking.userId, t)).includes('DETAILS')) {
         throw new AppError(409, 'CHECKIN_INCOMPLETE', 'Complete the check-in first: the rider can do it on their phone, or fill it in with them here.');
+      }
+      // Owner, 22 December 2026: riders may pay before staff approve their papers, but no bike leaves without it.
+      if (!(await documentsApproved(booking.userId, t))) {
+        throw new AppError(409, 'DOCUMENTS_NOT_APPROVED', "Approve the rider's driving licence and ID first (Customers & documents). If they can't be approved, cancel the booking with a full refund.");
       }
       const existing = await Handover.findOne({ where: { bookingId, type: 'PICKUP' }, transaction: t });
       if (existing?.signedAt) throw new AppError(409, 'ALREADY_SIGNED', 'The rider has already signed for this bike.');

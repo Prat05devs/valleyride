@@ -372,7 +372,7 @@ describe('pickup and return', () => {
     const seen = (await agent.get(`/api/v1/bookings/${booking.id}/handover`).expect(200)).body.data;
     expect(seen.pickup).toMatchObject({ odometerKm: 1055, helmets: 2, papers: ['RC', 'INSURANCE', 'PUC'], signedAt: null, photos: [] });
     expect(seen.video.pickup.status).toBe('WAITING');
-    expect(seen.readiness).toMatchObject({ checkin: 'DONE', documents: 'ON_FILE', handover: 'RECORDED', video: 'WAITING', signature: 'WAITING' });
+    expect(seen.readiness).toMatchObject({ checkin: 'DONE', documents: 'VERIFIED', handover: 'RECORDED', video: 'WAITING', signature: 'WAITING' });
 
     await agent.post(`/api/v1/bookings/${booking.id}/handover/report`).send({ note: 'Dent on the rear mudguard' }).expect(200);
     expect((await agent.post(`/api/v1/bookings/${booking.id}/start`).send(sign).expect(409)).body.error.code).toBe('VIDEO_NOT_CONFIRMED');
@@ -1435,5 +1435,44 @@ describe('paying at the desk (owner, 21 December 2026)', () => {
       (SELECT COUNT(*)::int FROM bookings WHERE vehicle_model_id = :m AND status = 'ONGOING') AS on_ride`, { replacements: { m: fixture.model['activa-125'] }, type: QueryTypes.SELECT });
     expect(activa).toMatchObject({ units: db.units, onRideNow: db.on_ride });
     expect(JSON.stringify(rows)).not.toMatch(/phone|userId|code/);
+  });
+});
+
+describe('documents and contact details (owner, 22 December 2026)', () => {
+  it('lets a rider pay before the documents are approved, but no bike is handed over until they are', async () => {
+    const agent = await loginAs('+919800000950', { approved: false });
+    const staff = await staffAgent('+919800000951');
+    const b = (await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send({ ...bookingBody('activa-125', window(490, 24)), payLater: true }).expect(201)).body.data.booking;
+    await agent.put(`/api/v1/bookings/${b.id}/checkin`).send(CHECKIN).expect(200);
+    expect((await agent.get(`/api/v1/bookings/${b.id}/checkin`)).body.data).toMatchObject({ missing: [], documentsApproved: false });
+    await staff.post(`/api/v1/admin/bookings/${b.id}/desk-payment`).set('Idempotency-Key', newKey()).send({ method: 'CASH' }).expect(200);
+    expect((await staff.post(`/api/v1/admin/bookings/${b.id}/handover`).send(PICKUP).expect(409)).body.error.code).toBe('DOCUMENTS_NOT_APPROVED');
+
+    // Not approved at the desk: Valley Ride cancels, and everything paid goes back, even inside 24 hours.
+    await sequelize.query(`UPDATE bookings SET start_at = now() + interval '2 hours', end_at = now() + interval '26 hours' WHERE id = :id`, { replacements: { id: b.id } });
+    const res = await staff.post(`/api/v1/admin/bookings/${b.id}/cancel`).set('Idempotency-Key', newKey()).send({ reason: 'Documents not approved', fullRefund: true }).expect(200);
+    expect(res.body.data.refund).toMatchObject({ pct: 100, refundPaise: b.totalPaise });
+  });
+
+  it('hands over once both documents are approved', async () => {
+    const agent = await loginAs('+919800000952', { approved: false });
+    const staff = await staffAgent('+919800000953');
+    const b = (await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send({ ...bookingBody('activa-125', window(492, 24)), payLater: true }).expect(201)).body.data.booking;
+    await agent.put(`/api/v1/bookings/${b.id}/checkin`).send(CHECKIN).expect(200);
+    await staff.post(`/api/v1/admin/bookings/${b.id}/desk-payment`).set('Idempotency-Key', newKey()).send({ method: 'UPI' }).expect(200);
+    await sequelize.query(`UPDATE customer_documents SET status = 'VERIFIED' WHERE user_id = (SELECT user_id FROM bookings WHERE id = :id)`, { replacements: { id: b.id } });
+    await staff.post(`/api/v1/admin/bookings/${b.id}/handover`).send(PICKUP).expect(201);
+  });
+
+  it('needs an email before paying online, and records news consent only when ticked', async () => {
+    const agent = await loginAs('+919800000954');
+    await sequelize.query(`UPDATE users SET email = NULL WHERE phone = '+919800000954'`);
+    const b = (await agent.post('/api/v1/bookings').set('Idempotency-Key', newKey()).send({ ...bookingBody('activa-125', window(494, 24)), payLater: true }).expect(201)).body.data.booking;
+    await agent.put(`/api/v1/bookings/${b.id}/checkin`).send(CHECKIN).expect(200);
+    expect((await agent.post(`/api/v1/bookings/${b.id}/order`).expect(409)).body.error.code).toBe('EMAIL_REQUIRED');
+    await agent.patch('/api/v1/me').send({ email: 'not-an-email' }).expect(422);
+    expect((await agent.patch('/api/v1/me').send({ email: 'rider954@example.com', marketingOk: false }).expect(200)).body.data).toMatchObject({ email: 'rider954@example.com', marketingOk: false });
+    expect((await agent.patch('/api/v1/me').send({ marketingOk: true }).expect(200)).body.data.marketingOk).toBe(true);
+    await agent.post(`/api/v1/bookings/${b.id}/order`).expect(200);
   });
 });

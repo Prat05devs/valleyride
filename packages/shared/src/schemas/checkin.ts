@@ -48,6 +48,8 @@ export interface CheckinDTO {
   /** Prefill from the rider profile and account when there are no details yet. */
   prefill: Partial<CheckinInput>;
   missing: CheckinMissing[];
+  /** Both the licence and the ID are approved by staff. Riders may pay before this; the bike is handed over only after. */
+  documentsApproved: boolean;
 }
 
 export interface RiderProfileDTO {
